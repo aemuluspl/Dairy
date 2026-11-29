@@ -109,6 +109,17 @@ class AppearanceSettingsScreen extends StatelessWidget {
               ],
             ),
           ),
+          const SizedBox(height: 10),
+          SettingsCard(
+            padding: const EdgeInsets.fromLTRB(14, 6, 14, 8),
+            child: SettingsSwitchRow(
+              icon: Icons.palette_rounded,
+              title: strings.dynamicColorsTitle,
+              subtitle: strings.dynamicColorsSubtitle,
+              value: state.dynamicColors,
+              onChanged: state.setDynamicColors,
+            ),
+          ),
         ],
       ),
     );

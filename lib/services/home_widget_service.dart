@@ -15,6 +15,7 @@ class HomeWidgetService {
 
   static const String dataKey = 'schedule_data';
   static const String providerName = 'ScheduleWidgetProvider';
+  static const String compactProviderName = 'CompactScheduleWidgetProvider';
 
   static Future<void> sync({
     required Map<int, List<Lesson>> schedule,
@@ -22,6 +23,7 @@ class HomeWidgetService {
     required bool saturdayOff,
     required bool dark,
     required bool english,
+    required bool dynamicColors,
     String? simulatedTime,
     int? simulatedWeekday,
   }) async {
@@ -41,13 +43,16 @@ class HomeWidgetService {
         'saturdayOff': saturdayOff,
         'dark': dark,
         'english': english,
+        'dynamicColors': dynamicColors,
         if (simulatedTime != null) 'simulatedTime': simulatedTime,
         if (simulatedWeekday != null) 'simulatedWeekday': simulatedWeekday,
         'days': days,
       });
 
       await HomeWidget.saveWidgetData<String>(dataKey, payload);
+      // Два провайдера в выборе виджетов: полный 4×2 и компактный 2×2.
       await HomeWidget.updateWidget(androidName: providerName);
+      await HomeWidget.updateWidget(androidName: compactProviderName);
     } on MissingPluginException {
       // Плагин не зарегистрирован (тесты, веб, iOS) — виджета просто нет.
     } catch (error, stack) {

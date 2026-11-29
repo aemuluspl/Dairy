@@ -11,6 +11,7 @@ class SettingsRepository {
   static const String _languageKey = 'language';
   static const String _showRoomsKey = 'showRooms';
   static const String _navBarStyleKey = 'navBarStyle';
+  static const String _dynamicColorsKey = 'dynamicColors';
   static const String _widgetSimulatedTimeKey = 'widgetSimulatedTime';
   static const String _widgetSimulatedWeekdayKey = 'widgetSimulatedWeekday';
   static const String _holidaysKey = 'holidays';
@@ -46,6 +47,12 @@ class SettingsRepository {
   bool loadShowRooms() => _box.get(_showRoomsKey) as bool? ?? true;
 
   Future<void> saveShowRooms(bool value) => _box.put(_showRoomsKey, value);
+
+  /// Динамические цвета Material You для нативного виджета (Android 12+).
+  bool loadDynamicColors() => _box.get(_dynamicColorsKey) as bool? ?? false;
+
+  Future<void> saveDynamicColors(bool value) =>
+      _box.put(_dynamicColorsKey, value);
 
   NavBarStyle loadNavBarStyle() =>
       NavBarStyle.fromId(_box.get(_navBarStyleKey));

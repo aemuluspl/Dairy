@@ -206,6 +206,12 @@ class Strings {
   String get navBarTitle => _t('Стиль навигации', 'Navigation style');
   String get navBarClassic => _t('Классический', 'Classic');
   String get navBarGlass => 'Liquid Glass';
+  String get dynamicColorsTitle =>
+      _t('Динамические цвета (Material You)', 'Dynamic colors (Material You)');
+  String get dynamicColorsSubtitle => _t(
+        'Фон и акцент виджета из обоев, Android 12+',
+        'Widget background and accent from wallpaper, Android 12+',
+      );
   String get settingsLanguage => _t('Язык', 'Language');
   String get settingsLanguageSubtitle =>
       _t('Русский, English или смешанный', 'Russian, English or mixed');

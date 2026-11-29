@@ -232,6 +232,50 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('динамические цвета Material You сохраняются в настройках', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(1290, 2790);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AppState>.value(
+        value: state,
+        child: const SchoolDiaryApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(PillNavBar),
+        matching: find.text('Settings'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Оформление'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Динамические цвета (Material You)'), findsOneWidget);
+    expect(state.dynamicColors, isFalse);
+
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+
+    expect(state.dynamicColors, isTrue);
+    expect(state.settingsRepository.loadDynamicColors(), isTrue);
+
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+
+    expect(state.dynamicColors, isFalse);
+    expect(state.settingsRepository.loadDynamicColors(), isFalse);
+
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('редактор расписания добавляет и удаляет урок', (
     WidgetTester tester,
   ) async {

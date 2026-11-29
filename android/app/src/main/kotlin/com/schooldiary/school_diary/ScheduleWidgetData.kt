@@ -3,6 +3,9 @@ package com.schooldiary.school_diary
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Color
+import android.os.Build
+import android.appwidget.AppWidgetManager
+import android.util.SizeF
 import org.json.JSONObject
 import java.util.Calendar
 
@@ -13,6 +16,9 @@ import java.util.Calendar
  * заголовок, пустое состояние и строки списка не расходятся. Любая ошибка
  * разбора или построения строк превращается в безопасное «Нет данных»
  * вместо падения виджета.
+ *
+ * Прошедшие уроки в текущем дне отбрасываются: список всегда начинается
+ * с активного или ближайшего следующего урока.
  */
 object ScheduleWidgetData {
 
@@ -35,6 +41,7 @@ object ScheduleWidgetData {
         val saturdayOff: Boolean,
         val dark: Boolean,
         val english: Boolean,
+        val dynamicColors: Boolean,
         val simulatedMinutes: Int?,
         val simulatedWeekday: Int?,
     )
@@ -53,12 +60,58 @@ object ScheduleWidgetData {
     /** Готовый к отрисовке снимок: шапка, пустое состояние и строки. */
     data class Snapshot(
         val title: String,
+        /** Короткий заголовок для компактной вёрстки 2×2. */
+        val compactTitle: String,
         val emptyText: String,
         val dark: Boolean,
+        val dynamicColors: Boolean,
+        val english: Boolean,
         val rows: List<Row>,
-        /** Индекс строки, которую нужно показать первой в видимой области. */
-        val scrollPosition: Int = 0,
     )
+
+    /**
+     * Палитра виджета. В обычном режиме — монохромная палитра приложения,
+     * в режиме Material You — системные цвета обоев (Android 12+).
+     */
+    class Palette(
+        val primary: Int,
+        val muted: Int,
+        val onAccent: Int,
+        val accent: Int,
+        val background: Int,
+        val badgeBackground: Int,
+        val currentRow: Int,
+        val nextRow: Int,
+        val breakRow: Int,
+        val dark: Boolean,
+    ) {
+        fun rowBackground(style: RowStyle): Int = when (style) {
+            RowStyle.CURRENT -> currentRow
+            RowStyle.NEXT -> nextRow
+            RowStyle.BREAK -> breakRow
+            RowStyle.PAST, RowStyle.NORMAL -> R.drawable.widget_row_transparent
+        }
+
+        fun nameColor(style: RowStyle): Int = when (style) {
+            RowStyle.CURRENT -> onAccent
+            RowStyle.PAST -> withAlpha(primary, 0.45f)
+            RowStyle.BREAK -> muted
+            else -> primary
+        }
+
+        fun timeColor(style: RowStyle): Int = when (style) {
+            RowStyle.CURRENT -> onAccent
+            RowStyle.PAST -> withAlpha(muted, 0.45f)
+            else -> muted
+        }
+
+        fun stripeColor(style: RowStyle): Int = when (style) {
+            RowStyle.CURRENT -> onAccent
+            RowStyle.PAST -> withAlpha(primary, 0.18f)
+            RowStyle.NEXT -> accent
+            else -> withAlpha(primary, 0.38f)
+        }
+    }
 
     // ---------------------------------------------------------------------
     // Снимок
@@ -70,8 +123,11 @@ object ScheduleWidgetData {
         } catch (_: Throwable) {
             Snapshot(
                 title = context.getString(R.string.widget_title),
+                compactTitle = context.getString(R.string.widget_title),
                 emptyText = context.getString(R.string.widget_not_loaded),
                 dark = systemDark(context),
+                dynamicColors = false,
+                english = false,
                 rows = emptyList(),
             )
         }
@@ -80,13 +136,17 @@ object ScheduleWidgetData {
     private fun buildSnapshot(context: Context): Snapshot {
         val payload = readPayload(context)
         val dark = payload?.dark ?: systemDark(context)
+        val dynamicColors = payload?.dynamicColors ?: false
         val labels = Labels(payload?.english ?: false)
 
         if (payload == null) {
             return Snapshot(
                 title = context.getString(R.string.widget_title),
+                compactTitle = context.getString(R.string.widget_title),
                 emptyText = context.getString(R.string.widget_not_loaded),
                 dark = dark,
+                dynamicColors = dynamicColors,
+                english = false,
                 rows = emptyList(),
             )
         }
@@ -97,8 +157,11 @@ object ScheduleWidgetData {
         if (!hasAnyLessons) {
             return Snapshot(
                 title = context.getString(R.string.widget_title),
+                compactTitle = context.getString(R.string.widget_title),
                 emptyText = context.getString(R.string.widget_not_loaded),
                 dark = dark,
+                dynamicColors = dynamicColors,
+                english = payload.english,
                 rows = emptyList(),
             )
         }
@@ -111,27 +174,37 @@ object ScheduleWidgetData {
         // Отладочная симуляция времени важнее системных часов.
         val nowMinutes = payload.simulatedMinutes ?: systemMinutes
         val dayOff = isDayOff(day, payload)
-        val lessons = if (dayOff) {
-            emptyList()
-        } else {
-            payload.lessonsByDay[day] ?: emptyList()
-        }
         val todayTitle = "${labels.today} · ${labels.dayName(day)}"
+        val compactToday = "${labels.today} · ${labels.shortDayName(day)}"
 
+        // Выходной: сразу показываем ближайший учебный день, а не пустую
+        // плашку «Выходной». Логика та же, что и вечером после последнего
+        // урока.
         if (dayOff) {
+            val upcoming = upcomingDay(payload, day)
+            if (upcoming != null) {
+                return upcomingSnapshot(upcoming, payload, labels, dark)
+            }
             return Snapshot(
                 title = todayTitle,
+                compactTitle = compactToday,
                 emptyText = labels.dayOff,
                 dark = dark,
+                dynamicColors = dynamicColors,
+                english = payload.english,
                 rows = emptyList(),
             )
         }
 
+        val lessons = payload.lessonsByDay[day].orEmpty()
         if (lessons.isEmpty()) {
             return Snapshot(
                 title = todayTitle,
+                compactTitle = compactToday,
                 emptyText = labels.noLessons,
                 dark = dark,
+                dynamicColors = dynamicColors,
+                english = payload.english,
                 rows = emptyList(),
             )
         }
@@ -142,33 +215,47 @@ object ScheduleWidgetData {
         if (nowMinutes > lessons.maxOf { it.end }) {
             val upcoming = upcomingDay(payload, day)
             if (upcoming != null) {
-                val prefix = if (upcoming.offset == 1) {
-                    labels.tomorrow
-                } else {
-                    labels.upcoming
-                }
-                return Snapshot(
-                    title = "$prefix · ${labels.dayName(upcoming.day)}",
-                    emptyText = "",
-                    dark = dark,
-                    rows = buildLessonRows(
-                        upcoming.lessons,
-                        -1,
-                        payload.showRooms,
-                        labels,
-                    ),
-                    scrollPosition = 0,
-                )
+                return upcomingSnapshot(upcoming, payload, labels, dark)
             }
+            return Snapshot(
+                title = todayTitle,
+                compactTitle = compactToday,
+                emptyText = labels.noLessons,
+                dark = dark,
+                dynamicColors = dynamicColors,
+                english = payload.english,
+                rows = emptyList(),
+            )
         }
 
-        val rows = buildLessonRows(lessons, nowMinutes, payload.showRooms, labels)
+        // Прошедшие уроки и перемены не попадают в список: первым всегда
+        // идёт текущий урок либо ближайший следующий.
+        val rows = buildLessonRows(
+            lessons,
+            nowMinutes,
+            payload.showRooms,
+            labels,
+            skipPast = true,
+        )
+        if (rows.isEmpty()) {
+            return Snapshot(
+                title = todayTitle,
+                compactTitle = compactToday,
+                emptyText = labels.noLessons,
+                dark = dark,
+                dynamicColors = dynamicColors,
+                english = payload.english,
+                rows = emptyList(),
+            )
+        }
         return Snapshot(
             title = todayTitle,
+            compactTitle = compactToday,
             emptyText = "",
             dark = dark,
+            dynamicColors = dynamicColors,
+            english = payload.english,
             rows = rows,
-            scrollPosition = scrollPositionOf(rows),
         )
     }
 
@@ -178,6 +265,31 @@ object ScheduleWidgetData {
         val offset: Int,
         val lessons: List<Lesson>,
     )
+
+    private fun upcomingSnapshot(
+        upcoming: Upcoming,
+        payload: Payload,
+        labels: Labels,
+        dark: Boolean,
+    ): Snapshot {
+        val prefix = labels.offsetPrefix(upcoming.offset)
+        val rows = buildLessonRows(
+            upcoming.lessons,
+            -1,
+            payload.showRooms,
+            labels,
+            skipPast = false,
+        )
+        return Snapshot(
+            title = "$prefix · ${labels.dayName(upcoming.day)}",
+            compactTitle = "$prefix · ${labels.shortDayName(upcoming.day)}",
+            emptyText = "",
+            dark = dark,
+            dynamicColors = payload.dynamicColors,
+            english = payload.english,
+            rows = rows,
+        )
+    }
 
     private fun upcomingDay(payload: Payload, fromDay: Int): Upcoming? {
         for (offset in 1..7) {
@@ -193,26 +305,21 @@ object ScheduleWidgetData {
     private fun isDayOff(day: Int, payload: Payload): Boolean =
         day == 7 || (payload.saturdayOff && day == 6)
 
-    /** Текущий урок — вверху списка; если его нет, то следующий. */
-    private fun scrollPositionOf(rows: List<Row>): Int {
-        val current = rows.indexOfFirst { it.style == RowStyle.CURRENT }
-        if (current >= 0) return current
-        val next = rows.indexOfFirst { it.style == RowStyle.NEXT }
-        return if (next >= 0) next else 0
-    }
-
     private fun buildLessonRows(
         lessons: List<Lesson>,
         nowMinutes: Int,
         showRooms: Boolean,
         labels: Labels,
+        skipPast: Boolean,
     ): List<Row> {
         val rows = ArrayList<Row>(lessons.size + 1)
         var markedNext = false
 
         lessons.forEachIndexed { index, lesson ->
-            // Узкая полоска перемены — только если перемена идёт прямо сейчас.
-            if (index > 0 &&
+            // Узкая полоска перемены — только в полном списке, где прошлые
+            // уроки не отфильтрованы (сейчас используется для будущего дня).
+            if (!skipPast &&
+                index > 0 &&
                 nowMinutes >= lessons[index - 1].end &&
                 nowMinutes < lesson.start
             ) {
@@ -228,6 +335,8 @@ object ScheduleWidgetData {
                 }
                 else -> RowStyle.NORMAL
             }
+
+            if (skipPast && style == RowStyle.PAST) return@forEachIndexed
 
             rows.add(
                 Row(
@@ -294,6 +403,7 @@ object ScheduleWidgetData {
                 saturdayOff = root.optBoolean("saturdayOff", false),
                 dark = root.optBoolean("dark", false),
                 english = root.optBoolean("english", false),
+                dynamicColors = root.optBoolean("dynamicColors", false),
                 simulatedMinutes = parseTimeOrNull(
                     root.optString("simulatedTime", ""),
                 ),
@@ -359,73 +469,95 @@ object ScheduleWidgetData {
     // Палитра
     // ---------------------------------------------------------------------
 
-    fun primary(dark: Boolean): Int =
-        if (dark) DARK_TEXT else LIGHT_TEXT
-
-    fun muted(dark: Boolean): Int =
-        if (dark) DARK_MUTED else LIGHT_MUTED
-
-    /** Цвет текста на контрастной плашке текущего урока. */
-    fun onAccent(dark: Boolean): Int =
-        if (dark) Color.BLACK else Color.WHITE
-
-    /** Фон строки: у обычных уроков его нет, у текущего и следующего — есть. */
-    fun rowBackground(style: RowStyle, dark: Boolean): Int = when (style) {
-        RowStyle.CURRENT -> if (dark) {
-            R.drawable.widget_row_current_dark
-        } else {
-            R.drawable.widget_row_current_light
+    fun palette(context: Context, snapshot: Snapshot): Palette {
+        val dark = snapshot.dark
+        if (snapshot.dynamicColors && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val primary = systemColor(
+                context,
+                if (dark) android.R.color.system_neutral1_50
+                else android.R.color.system_neutral1_900,
+                if (dark) DARK_TEXT else LIGHT_TEXT,
+            )
+            val muted = systemColor(
+                context,
+                if (dark) android.R.color.system_neutral1_300
+                else android.R.color.system_neutral1_700,
+                if (dark) DARK_MUTED else LIGHT_MUTED,
+            )
+            val accent = systemColor(
+                context,
+                if (dark) android.R.color.system_accent1_200
+                else android.R.color.system_accent1_600,
+                primary,
+            )
+            return Palette(
+                primary = primary,
+                muted = muted,
+                onAccent = if (dark) Color.BLACK else Color.WHITE,
+                accent = accent,
+                background = if (dark) {
+                    R.drawable.widget_background_dynamic_dark
+                } else {
+                    R.drawable.widget_background_dynamic_light
+                },
+                badgeBackground = if (dark) {
+                    R.drawable.widget_badge_dynamic_dark
+                } else {
+                    R.drawable.widget_badge_dynamic_light
+                },
+                currentRow = if (dark) {
+                    R.drawable.widget_row_current_dynamic_dark
+                } else {
+                    R.drawable.widget_row_current_dynamic_light
+                },
+                nextRow = if (dark) {
+                    R.drawable.widget_row_next_dynamic_dark
+                } else {
+                    R.drawable.widget_row_next_dynamic_light
+                },
+                breakRow = if (dark) {
+                    R.drawable.widget_row_break_dark
+                } else {
+                    R.drawable.widget_row_break_light
+                },
+                dark = dark,
+            )
         }
 
-        RowStyle.NEXT -> if (dark) {
-            R.drawable.widget_row_next_dark
-        } else {
-            R.drawable.widget_row_next_light
-        }
-
-        RowStyle.BREAK -> if (dark) {
-            R.drawable.widget_row_break_dark
-        } else {
-            R.drawable.widget_row_break_light
-        }
-
-        RowStyle.PAST, RowStyle.NORMAL -> R.drawable.widget_row_transparent
-    }
-
-    /** Фон плашки «NEXT» / «СЛЕД»: инверсная пара к акценту. */
-    fun badgeBackground(dark: Boolean): Int = if (dark) {
-        R.drawable.widget_badge_dark
-    } else {
-        R.drawable.widget_badge_light
-    }
-
-    fun nameColor(style: RowStyle, dark: Boolean): Int {
-        val primary = primary(dark)
-        return when (style) {
-            RowStyle.CURRENT -> onAccent(dark)
-            RowStyle.PAST -> withAlpha(primary, 0.45f)
-            RowStyle.BREAK -> muted(dark)
-            else -> primary
-        }
-    }
-
-    fun timeColor(style: RowStyle, dark: Boolean): Int {
-        val muted = muted(dark)
-        return when (style) {
-            RowStyle.CURRENT -> onAccent(dark)
-            RowStyle.PAST -> withAlpha(muted, 0.45f)
-            else -> muted
-        }
-    }
-
-    fun stripeColor(style: RowStyle, dark: Boolean): Int {
-        val primary = primary(dark)
-        return when (style) {
-            RowStyle.CURRENT -> onAccent(dark)
-            RowStyle.PAST -> withAlpha(primary, 0.18f)
-            RowStyle.NEXT -> primary
-            else -> withAlpha(primary, 0.38f)
-        }
+        val primary = if (dark) DARK_TEXT else LIGHT_TEXT
+        val muted = if (dark) DARK_MUTED else LIGHT_MUTED
+        return Palette(
+            primary = primary,
+            muted = muted,
+            onAccent = if (dark) Color.BLACK else Color.WHITE,
+            accent = primary,
+            background = if (dark) {
+                R.drawable.widget_background_dark
+            } else {
+                R.drawable.widget_background_light
+            },
+            badgeBackground = if (dark) {
+                R.drawable.widget_badge_dark
+            } else {
+                R.drawable.widget_badge_light
+            },
+            currentRow = if (dark) {
+                R.drawable.widget_row_current_dark
+            } else {
+                R.drawable.widget_row_current_light
+            },
+            nextRow = if (dark) {
+                R.drawable.widget_row_next_dark
+            } else {
+                R.drawable.widget_row_next_light
+            },
+            breakRow = if (dark) {
+                R.drawable.widget_row_break_dark
+            } else {
+                R.drawable.widget_row_break_light
+            },
+            dark = dark,
+        )
     }
 
     // ---------------------------------------------------------------------
@@ -438,9 +570,44 @@ object ScheduleWidgetData {
         return mode == Configuration.UI_MODE_NIGHT_YES
     }
 
+    /**
+     * Ширина виджета в dp. На Android 12+ берём максимальный SizeF из
+     * options (портрет/ландшафт), на старых версиях — minWidth.
+     */
+    @Suppress("DEPRECATION")
+    fun widgetWidthDp(
+        context: Context,
+        manager: AppWidgetManager,
+        widgetId: Int,
+    ): Float {
+        return try {
+            val density = context.resources.displayMetrics.density
+                .coerceAtLeast(1f)
+            val options = manager.getAppWidgetOptions(widgetId)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val sizes = options.getParcelableArrayList<SizeF>(
+                    AppWidgetManager.OPTION_APPWIDGET_SIZES,
+                )
+                val widest = sizes?.maxOfOrNull { it.width } ?: 0f
+                if (widest > 0f) return widest / density
+            }
+            options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).toFloat()
+        } catch (_: Throwable) {
+            0f
+        }
+    }
+
     fun dartDayOf(calendar: Calendar): Int {
         val day = calendar.get(Calendar.DAY_OF_WEEK)
         return if (day == Calendar.SUNDAY) 7 else day - 1
+    }
+
+    private fun systemColor(context: Context, resId: Int, fallback: Int): Int {
+        return try {
+            context.getColor(resId)
+        } catch (_: Throwable) {
+            fallback
+        }
     }
 
     /// «HH:mm» → минуты от полуночи, либо null для пустой/битой строки.
@@ -487,7 +654,8 @@ object ScheduleWidgetData {
     class Labels(private val english: Boolean) {
         val today: String get() = if (english) "Today" else "Сегодня"
         val tomorrow: String get() = if (english) "Tomorrow" else "Завтра"
-        val upcoming: String get() = if (english) "Next up" else "Далее"
+        val afterTomorrow: String get() = if (english) "In 2 days" else "Послезавтра"
+        val next: String get() = if (english) "Next" else "Далее"
         val dayOff: String get() = if (english) "Day off" else "Выходной"
         val noLessons: String
             get() = if (english) "No lessons today" else "Сегодня уроков нет"
@@ -495,12 +663,27 @@ object ScheduleWidgetData {
         val placeholderSubject: String
             get() = if (english) "Lesson" else "Предмет"
 
+        fun offsetPrefix(offset: Int): String = when (offset) {
+            1 -> tomorrow
+            2 -> afterTomorrow
+            else -> next
+        }
+
         fun dayName(day: Int): String {
             val index = (day - 1).coerceIn(0, 6)
             return if (english) DAYS_EN[index] else DAYS_RU[index]
         }
 
+        fun shortDayName(day: Int): String {
+            val index = (day - 1).coerceIn(0, 6)
+            return if (english) SHORT_DAYS_EN[index] else SHORT_DAYS_RU[index]
+        }
+
         fun interval(start: String, end: String): String = "$start–$end"
+
+        fun nextLine(text: String, time: String?): String {
+            return if (time == null) "$next · $text" else "$next · $text · $time"
+        }
 
         fun lessonName(subject: String, room: String?, showRooms: Boolean): String {
             if (!showRooms || room.isNullOrBlank()) return subject
@@ -530,5 +713,23 @@ object ScheduleWidgetData {
         "Friday",
         "Saturday",
         "Sunday",
+    )
+    private val SHORT_DAYS_RU = arrayOf(
+        "Пн",
+        "Вт",
+        "Ср",
+        "Чт",
+        "Пт",
+        "Сб",
+        "Вс",
+    )
+    private val SHORT_DAYS_EN = arrayOf(
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun",
     )
 }

@@ -13,18 +13,24 @@ import android.view.View
 import android.widget.RemoteViews
 
 /**
- * Нативный виджет расписания Hash.
+ * Общая логика нативных виджетов расписания.
+ *
+ * Один и тот же провайдер умеет рисовать две вёрстки:
+ * - полный список уроков (4×2 и шире);
+ * - компактную карточку с текущим/ближайшим уроком (2×2).
+ *
+ * Вёрстка выбирается по фактической ширине виджета: на Android 12+ через
+ * SizeF из [AppWidgetManager.OPTION_APPWIDGET_SIZES], на старых версиях —
+ * через minWidth. Прошедшие уроки в список не попадают, поэтому
+ * setScrollPosition больше не нужен.
  *
  * Данные приходят из Flutter через `home_widget` в SharedPreferences
- * `HomeWidgetPreferences` под ключом `schedule_data` (JSON). Шапка и пустое
- * состояние рисуются здесь, а уроки — через [ScheduleWidgetService]
- * (`ListView`), поэтому длинное расписание прокручивается, а не обрезается.
- * Провайдер перерисовывается по AlarmManager на границах уроков и в полночь.
- *
- * Любая ошибка построения RemoteViews не должна ронять процесс лаунчера:
- * все ветки заканчиваются безопасным fallback-состоянием.
+ * `HomeWidgetPreferences` под ключом `schedule_data` (JSON).
  */
-class ScheduleWidgetProvider : AppWidgetProvider() {
+abstract class BaseScheduleWidgetProvider : AppWidgetProvider() {
+
+    /** Какая вёрстка используется, если размер ещё неизвестен. */
+    protected open val compactByDefault: Boolean get() = false
 
     override fun onUpdate(
         context: Context,
@@ -51,6 +57,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             newOptions,
         )
         updateSafely(context, appWidgetManager, appWidgetId)
+        notifySafely(context, intArrayOf(appWidgetId))
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -72,7 +79,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
         super.onDeleted(context, appWidgetIds)
         val manager = AppWidgetManager.getInstance(context)
         val remaining = manager.getAppWidgetIds(
-            ComponentName(context, ScheduleWidgetProvider::class.java),
+            ComponentName(context, javaClass),
         )
         if (remaining.isEmpty()) cancelUpdate(context)
     }
@@ -85,7 +92,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
     private fun refreshAll(context: Context) {
         val manager = AppWidgetManager.getInstance(context)
         val ids = manager.getAppWidgetIds(
-            ComponentName(context, ScheduleWidgetProvider::class.java),
+            ComponentName(context, javaClass),
         )
         if (ids.isEmpty()) return
         ids.forEach { id ->
@@ -100,7 +107,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             AppWidgetManager.getInstance(context)
                 .notifyAppWidgetViewDataChanged(ids, R.id.widget_list)
         } catch (_: Throwable) {
-            // Список мог ещё не подключиться — шапка уже отрисована.
+            // Компактная вёрстка не содержит списка.
         }
     }
 
@@ -114,7 +121,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
         widgetId: Int,
     ) {
         val views = try {
-            buildViews(context, widgetId)
+            buildViews(context, manager, widgetId)
         } catch (_: Throwable) {
             fallbackViews(context)
         } ?: return
@@ -125,28 +132,47 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
         }
     }
 
-    private fun buildViews(context: Context, widgetId: Int): RemoteViews {
+    private fun buildViews(
+        context: Context,
+        manager: AppWidgetManager,
+        widgetId: Int,
+    ): RemoteViews {
         val snapshot = ScheduleWidgetData.snapshot(context)
-        val primary = ScheduleWidgetData.primary(snapshot.dark)
-        val muted = ScheduleWidgetData.muted(snapshot.dark)
+        val palette = ScheduleWidgetData.palette(context, snapshot)
+        val widthDp = ScheduleWidgetData.widgetWidthDp(context, manager, widgetId)
+        val compact = if (widthDp > 0f) {
+            widthDp < COMPACT_WIDTH_DP
+        } else {
+            compactByDefault
+        }
 
+        return if (compact) {
+            buildCompactViews(context, snapshot, palette)
+        } else {
+            buildFullViews(context, snapshot, palette, widgetId)
+        }
+    }
+
+    /** Полная вёрстка: шапка + прокручиваемый список уроков. */
+    private fun buildFullViews(
+        context: Context,
+        snapshot: ScheduleWidgetData.Snapshot,
+        palette: ScheduleWidgetData.Palette,
+        widgetId: Int,
+    ): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.schedule_widget)
         views.setInt(
             R.id.widget_root,
             "setBackgroundResource",
-            if (snapshot.dark) {
-                R.drawable.widget_background_dark
-            } else {
-                R.drawable.widget_background_light
-            },
+            palette.background,
         )
         views.setTextViewText(R.id.widget_day, snapshot.title)
-        views.setTextColor(R.id.widget_day, primary)
+        views.setTextColor(R.id.widget_day, palette.primary)
         views.setTextViewText(R.id.widget_note, "")
-        views.setTextColor(R.id.widget_note, muted)
+        views.setTextColor(R.id.widget_note, palette.muted)
 
         views.setTextViewText(R.id.widget_empty, snapshot.emptyText)
-        views.setTextColor(R.id.widget_empty, muted)
+        views.setTextColor(R.id.widget_empty, palette.muted)
 
         val hasRows = snapshot.rows.isNotEmpty()
         views.setViewVisibility(
@@ -171,22 +197,75 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 R.id.widget_list,
                 launchIntent(context, templateFlags()),
             )
-            // Текущий урок должен оказаться первым в видимой области.
-            // setScrollPosition появился только в Android 12 (API 31).
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                try {
-                    views.setScrollPosition(
-                        R.id.widget_list,
-                        snapshot.scrollPosition,
-                    )
-                } catch (_: Throwable) {
-                    // Прокрутка — необязательная деталь: список всё равно
-                    // покажется с начала.
-                }
+        }
+
+        attachClick(context, views, R.id.widget_root)
+        return views
+    }
+
+    /**
+     * Компактная вёрстка 2×2: крупно текущий (или ближайший) урок,
+     * время и одна строка «Далее».
+     */
+    private fun buildCompactViews(
+        context: Context,
+        snapshot: ScheduleWidgetData.Snapshot,
+        palette: ScheduleWidgetData.Palette,
+    ): RemoteViews {
+        val views = RemoteViews(
+            context.packageName,
+            R.layout.schedule_widget_compact,
+        )
+        views.setInt(
+            R.id.widget_compact_root,
+            "setBackgroundResource",
+            palette.background,
+        )
+        views.setTextViewText(R.id.widget_compact_day, snapshot.compactTitle)
+        views.setTextColor(R.id.widget_compact_day, palette.muted)
+
+        val primary = snapshot.rows.firstOrNull()
+        val secondary = snapshot.rows.getOrNull(1)
+        val labels = ScheduleWidgetData.Labels(snapshot.english)
+
+        if (primary == null) {
+            views.setTextViewText(
+                R.id.widget_compact_subject,
+                snapshot.emptyText,
+            )
+            views.setTextColor(R.id.widget_compact_subject, palette.muted)
+            views.setViewVisibility(R.id.widget_compact_time, View.GONE)
+            views.setViewVisibility(R.id.widget_compact_next, View.GONE)
+        } else {
+            views.setTextViewText(R.id.widget_compact_subject, primary.text)
+            views.setTextColor(
+                R.id.widget_compact_subject,
+                if (primary.style == ScheduleWidgetData.RowStyle.CURRENT) {
+                    palette.accent
+                } else {
+                    palette.primary
+                },
+            )
+            if (primary.time == null) {
+                views.setViewVisibility(R.id.widget_compact_time, View.GONE)
+            } else {
+                views.setViewVisibility(R.id.widget_compact_time, View.VISIBLE)
+                views.setTextViewText(R.id.widget_compact_time, primary.time)
+                views.setTextColor(R.id.widget_compact_time, palette.muted)
+            }
+            if (secondary == null) {
+                views.setViewVisibility(R.id.widget_compact_next, View.GONE)
+            } else {
+                views.setViewVisibility(R.id.widget_compact_next, View.VISIBLE)
+                views.setTextViewText(
+                    R.id.widget_compact_next,
+                    labels.nextLine(secondary.text, secondary.time),
+                )
+                views.setTextColor(R.id.widget_compact_next, palette.muted)
             }
         }
 
-        attachClick(context, views)
+        attachClick(context, views, R.id.widget_compact_root)
         return views
     }
 
@@ -195,41 +274,47 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
         return try {
             val views = RemoteViews(context.packageName, R.layout.schedule_widget)
             val dark = ScheduleWidgetData.systemDark(context)
+            val palette = ScheduleWidgetData.palette(
+                context,
+                ScheduleWidgetData.Snapshot(
+                    title = context.getString(R.string.widget_title),
+                    compactTitle = context.getString(R.string.widget_title),
+                    emptyText = context.getString(R.string.widget_not_loaded),
+                    dark = dark,
+                    dynamicColors = false,
+                    english = false,
+                    rows = emptyList(),
+                ),
+            )
             views.setInt(
                 R.id.widget_root,
                 "setBackgroundResource",
-                if (dark) {
-                    R.drawable.widget_background_dark
-                } else {
-                    R.drawable.widget_background_light
-                },
+                palette.background,
             )
             views.setTextViewText(
                 R.id.widget_day,
                 context.getString(R.string.widget_title),
             )
+            views.setTextColor(R.id.widget_day, palette.primary)
             views.setTextViewText(R.id.widget_note, "")
             views.setTextViewText(
                 R.id.widget_empty,
                 context.getString(R.string.widget_not_loaded),
             )
-            views.setTextColor(
-                R.id.widget_empty,
-                ScheduleWidgetData.muted(dark),
-            )
+            views.setTextColor(R.id.widget_empty, palette.muted)
             views.setViewVisibility(R.id.widget_list, View.GONE)
             views.setViewVisibility(R.id.widget_empty, View.VISIBLE)
-            attachClick(context, views)
+            attachClick(context, views, R.id.widget_root)
             views
         } catch (_: Throwable) {
             null
         }
     }
 
-    private fun attachClick(context: Context, views: RemoteViews) {
+    private fun attachClick(context: Context, views: RemoteViews, rootId: Int) {
         try {
             views.setOnClickPendingIntent(
-                R.id.widget_root,
+                rootId,
                 launchIntent(context, pendingFlags()),
             )
         } catch (_: Throwable) {
@@ -279,8 +364,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
     }
 
     private fun refreshIntent(context: Context): PendingIntent {
-        val intent = Intent(context, ScheduleWidgetProvider::class.java)
-            .setAction(ACTION_REFRESH)
+        val intent = Intent(context, javaClass).setAction(ACTION_REFRESH)
         return PendingIntent.getBroadcast(
             context,
             REFRESH_REQUEST,
@@ -323,5 +407,16 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             "com.schooldiary.school_diary.SCHEDULE_WIDGET_REFRESH"
         private const val REFRESH_REQUEST = 7411
         private const val CLICK_REQUEST = 7412
+
+        /** Ниже этой ширины показываем компактную карточку 2×2. */
+        private const val COMPACT_WIDTH_DP = 220f
     }
+}
+
+/** Полный виджет расписания (по умолчанию 4×2). */
+class ScheduleWidgetProvider : BaseScheduleWidgetProvider()
+
+/** Компактный виджет (по умолчанию 2×2), растягивается до полного списка. */
+class CompactScheduleWidgetProvider : BaseScheduleWidgetProvider() {
+    override val compactByDefault: Boolean get() = true
 }

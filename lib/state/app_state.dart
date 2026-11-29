@@ -47,6 +47,7 @@ class AppState extends ChangeNotifier {
   AppLanguage _language = AppLanguage.mixed;
   bool _showRooms = true;
   NavBarStyle _navBarStyle = NavBarStyle.classic;
+  bool _dynamicColors = false;
   String? _widgetSimulatedTime;
   int? _widgetSimulatedWeekday;
   bool _saturdayOff = false;
@@ -75,6 +76,7 @@ class AppState extends ChangeNotifier {
   AppLanguage get language => _language;
   bool get showRooms => _showRooms;
   NavBarStyle get navBarStyle => _navBarStyle;
+  bool get dynamicColors => _dynamicColors;
   String? get widgetSimulatedTime => _widgetSimulatedTime;
   int? get widgetSimulatedWeekday => _widgetSimulatedWeekday;
 
@@ -177,6 +179,7 @@ class AppState extends ChangeNotifier {
     _language = settingsRepository.loadLanguage();
     _showRooms = settingsRepository.loadShowRooms();
     _navBarStyle = settingsRepository.loadNavBarStyle();
+    _dynamicColors = settingsRepository.loadDynamicColors();
     _widgetSimulatedTime = settingsRepository.loadWidgetSimulatedTime();
     _widgetSimulatedWeekday = settingsRepository.loadWidgetSimulatedWeekday();
     _saturdayOff = settingsRepository.loadSaturdayOff();
@@ -309,6 +312,15 @@ class AppState extends ChangeNotifier {
     _navBarStyle = style;
     notifyListeners();
     await settingsRepository.saveNavBarStyle(style);
+  }
+
+  /// Динамические цвета Material You для нативного виджета.
+  Future<void> setDynamicColors(bool value) async {
+    if (_dynamicColors == value) return;
+    _dynamicColors = value;
+    notifyListeners();
+    await settingsRepository.saveDynamicColors(value);
+    unawaited(_syncWidget());
   }
 
   /// Отладочное время нативного виджета. `null` — системное время.
@@ -562,6 +574,7 @@ class AppState extends ChangeNotifier {
       saturdayOff: _saturdayOff,
       dark: dark,
       english: _language == AppLanguage.english,
+      dynamicColors: _dynamicColors,
       simulatedTime: _widgetSimulatedTime,
       simulatedWeekday: _widgetSimulatedWeekday,
     );

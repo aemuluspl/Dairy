@@ -1,5 +1,6 @@
 package com.schooldiary.school_diary
 
+import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
 import android.view.View
@@ -10,11 +11,18 @@ import android.widget.RemoteViewsService
  * Коллекция строк виджета. `RemoteViewsService` даёт настоящий `ListView`
  * на домашнем экране: расписание из 7+ уроков прокручивается, а не
  * обрезается по высоте виджета.
+ *
+ * Прошедшие уроки в снимок не попадают, поэтому список начинается
+ * с активного или ближайшего следующего урока без прокрутки.
  */
 class ScheduleWidgetService : RemoteViewsService() {
 
     override fun onGetViewFactory(intent: Intent): RemoteViewsFactory {
-        return ScheduleWidgetFactory(applicationContext)
+        val widgetId = intent.getIntExtra(
+            AppWidgetManager.EXTRA_APPWIDGET_ID,
+            AppWidgetManager.INVALID_APPWIDGET_ID,
+        )
+        return ScheduleWidgetFactory(applicationContext, widgetId)
     }
 }
 
@@ -24,10 +32,15 @@ class ScheduleWidgetService : RemoteViewsService() {
  */
 class ScheduleWidgetFactory(
     private val context: Context,
+    private val widgetId: Int,
 ) : RemoteViewsService.RemoteViewsFactory {
 
     private var snapshot: ScheduleWidgetData.Snapshot =
         ScheduleWidgetData.snapshot(context)
+    private var palette: ScheduleWidgetData.Palette =
+        ScheduleWidgetData.palette(context, snapshot)
+    private val density = context.resources.displayMetrics.density
+        .coerceAtLeast(1f)
 
     override fun onCreate() {
         reload()
@@ -47,11 +60,15 @@ class ScheduleWidgetFactory(
         } catch (_: Throwable) {
             ScheduleWidgetData.Snapshot(
                 title = context.getString(R.string.widget_title),
+                compactTitle = context.getString(R.string.widget_title),
                 emptyText = context.getString(R.string.widget_not_loaded),
                 dark = ScheduleWidgetData.systemDark(context),
+                dynamicColors = false,
+                english = false,
                 rows = emptyList(),
             )
         }
+        palette = ScheduleWidgetData.palette(context, snapshot)
     }
 
     override fun getCount(): Int = snapshot.rows.size
@@ -87,15 +104,10 @@ class ScheduleWidgetFactory(
     }
 
     private fun bind(views: RemoteViews, row: ScheduleWidgetData.Row) {
-        val dark = snapshot.dark
-        val nameColor = ScheduleWidgetData.nameColor(row.style, dark)
-        val timeColor = ScheduleWidgetData.timeColor(row.style, dark)
-        val stripeColor = ScheduleWidgetData.stripeColor(row.style, dark)
-
         views.setInt(
             R.id.widget_item_root,
             "setBackgroundResource",
-            ScheduleWidgetData.rowBackground(row.style, dark),
+            palette.rowBackground(row.style),
         )
 
         val isBreak = row.style == ScheduleWidgetData.RowStyle.BREAK
@@ -106,14 +118,22 @@ class ScheduleWidgetFactory(
             if (isBreak) View.GONE else View.VISIBLE,
         )
         views.setTextViewText(R.id.widget_item_name, row.text)
-        views.setTextColor(R.id.widget_item_name, nameColor)
+        views.setTextColor(R.id.widget_item_name, palette.nameColor(row.style))
+        // Имя не должно выдавливать бейдж и время: ограничиваем ширину
+        // по фактическому размеру виджета, а ellipsize обрежет длинный
+        // предмет многоточием.
+        views.setInt(
+            R.id.widget_item_name,
+            "setMaxWidth",
+            nameMaxWidthPx(),
+        )
 
         if (isBreak || row.time == null) {
             views.setViewVisibility(R.id.widget_item_time, View.GONE)
         } else {
             views.setViewVisibility(R.id.widget_item_time, View.VISIBLE)
             views.setTextViewText(R.id.widget_item_time, row.time)
-            views.setTextColor(R.id.widget_item_time, timeColor)
+            views.setTextColor(R.id.widget_item_time, palette.timeColor(row.style))
         }
 
         // number приходит из JSON как null у уроков вроде РОВ. Ширина номера
@@ -125,22 +145,19 @@ class ScheduleWidgetFactory(
         } else {
             views.setViewVisibility(R.id.widget_item_number, View.VISIBLE)
             views.setTextViewText(R.id.widget_item_number, number.toString())
-            views.setTextColor(R.id.widget_item_number, timeColor)
+            views.setTextColor(R.id.widget_item_number, palette.timeColor(row.style))
         }
 
-        // Бейдж «NEXT» / «СЛЕД» вместо прежней обводки строки.
+        // Бейдж «NEXT» / «СЛЕД» стоит сразу после названия предмета.
         val badge = row.badgeText
         if (!isBreak && !badge.isNullOrBlank()) {
             views.setViewVisibility(R.id.widget_item_badge, View.VISIBLE)
             views.setTextViewText(R.id.widget_item_badge, badge)
-            views.setTextColor(
-                R.id.widget_item_badge,
-                ScheduleWidgetData.onAccent(dark),
-            )
+            views.setTextColor(R.id.widget_item_badge, palette.onAccent)
             views.setInt(
                 R.id.widget_item_badge,
                 "setBackgroundResource",
-                ScheduleWidgetData.badgeBackground(dark),
+                palette.badgeBackground,
             )
         } else {
             views.setViewVisibility(R.id.widget_item_badge, View.GONE)
@@ -154,12 +171,37 @@ class ScheduleWidgetFactory(
             views.setInt(
                 R.id.widget_item_stripe,
                 "setBackgroundColor",
-                stripeColor,
+                palette.stripeColor(row.style),
             )
         }
 
         // Тап по строке открывает приложение; шаблон задаёт провайдер.
         views.setOnClickFillInIntent(R.id.widget_item_root, Intent())
+    }
+
+    /**
+     * Сколько места остаётся названию после номера, черты, бейджа и времени.
+     * Ширина виджета берётся из options; при неизвестном размере — 250dp.
+     */
+    private fun nameMaxWidthPx(): Int {
+        val widthDp = try {
+            if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
+                0f
+            } else {
+                ScheduleWidgetData.widgetWidthDp(
+                    context,
+                    AppWidgetManager.getInstance(context),
+                    widgetId,
+                )
+            }
+        } catch (_: Throwable) {
+            0f
+        }
+        val effective = if (widthDp > 0f) widthDp else 250f
+        // Отступы строки 18 + номер 16 + черта 11 + бейдж 34 + время 64
+        // + промежутки 14.
+        val available = (effective - 157f).coerceIn(48f, 240f)
+        return (available * density).toInt()
     }
 
     override fun getLoadingView(): RemoteViews? = null

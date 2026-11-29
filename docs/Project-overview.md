@@ -6,13 +6,13 @@
 
 | Параметр | Значение |
 |---|---|
-| Рабочая ветка | `feature/capsule-test` |
-| HEAD | `f669a6c` |
-| Версия | `1.1.10+15` |
-| Стабильная ветка | `main`, `c367339`, `1.1.7+12` |
+| Рабочая ветка | `main` |
+| HEAD | `main` (актуальный) |
+| Версия | `1.2.0+16` |
+| Стабильная ветка | `main` |
 | Dart-файлов в `lib/` | 61 |
-| Строк в `lib/` | ~11 161 |
-| Файлов тестов | 8, ~1 616 строк, 73 сценария |
+| Строк в `lib/` | ~11 200 |
+| Файлов тестов | 8, ~1 660 строк, 74 сценария |
 | Стек | Flutter 3.47.9, Dart 3.6+, Hive, Provider, Kotlin |
 
 ---
@@ -269,34 +269,39 @@ Hive используется в «сыром» режиме: модели не 
 
 ### 8.1 Виджет расписания
 
-Есть в `main` и в экспериментальной ветке.
+Есть в `main`; два провайдера-наследника общей базы.
 
 | Файл | Роль |
 |---|---|
-| `ScheduleWidgetProvider.kt` | `AppWidgetProvider`: сборка `RemoteViews`, `AlarmManager`, обработка кликов |
-| `ScheduleWidgetService.kt` | `RemoteViewsService` и `RemoteViewsFactory` |
-| `ScheduleWidgetData.kt` | построение снимка: заголовок, пустое состояние, строки |
-| `res/layout/schedule_widget.xml` | контейнер списка |
-| `res/layout/schedule_widget_item.xml` | строка урока |
+| `ScheduleWidgetProvider.kt` | `BaseScheduleWidgetProvider`: выбор вёрстки по ширине, `RemoteViews`, `AlarmManager`, клики; плюс `ScheduleWidgetProvider` и `CompactScheduleWidgetProvider` |
+| `ScheduleWidgetService.kt` | `RemoteViewsService` и `RemoteViewsFactory` для полного списка |
+| `ScheduleWidgetData.kt` | снимок, фильтрация прошедших уроков, заголовки, палитра (включая Material You) |
+| `res/layout/schedule_widget.xml` | контейнер полного списка |
+| `res/layout/schedule_widget_compact.xml` | компактная вёрстка 2×2 |
+| `res/layout/schedule_widget_item.xml` | строка урока: номер, черта, предмет, бейдж, время |
 | `res/layout/widget_error_item.xml` | безопасная строка ошибки |
-| `res/drawable/widget_*` | фоны, бейджи, разделители, подсветка current/next/past |
-| `res/xml/schedule_widget_info.xml` | параметры виджета |
+| `res/drawable/widget_*`, `res/drawable-v31/widget_*_dynamic_*` | фоны, бейджи, разделители и динамические цвета Material You |
+| `res/xml/schedule_widget_info.xml` | параметры полного виджета 4×2 |
+| `res/xml/schedule_widget_compact_info.xml` | параметры компактного виджета 2×2 |
 
-Данные передаются из Flutter через `HomeWidgetService.sync()`: JSON кладётся в `SharedPreferences` плагина `home_widget` под ключ `schedule_data`, затем вызывается `HomeWidget.updateWidget(androidName: 'ScheduleWidgetProvider')`. Ключ и имя провайдера совпадают с константами Kotlin.
+Данные передаются из Flutter через `HomeWidgetService.sync()`: JSON кладётся в `SharedPreferences` плагина `home_widget` под ключ `schedule_data`, затем обновляются оба провайдера — `ScheduleWidgetProvider` и `CompactScheduleWidgetProvider`. Ключ и имена провайдеров совпадают с константами Kotlin.
 
 Параметры и поведение:
 
 - `updatePeriodMillis = 0` — система виджет по расписанию не обновляет;
 - обновление через `AlarmManager` (`setExactAndAllowWhileIdle` / `setAndAllowWhileIdle`) на границах уроков и в полночь;
-- `setScrollPosition` (API 31+) прокручивает список к текущему уроку, на более старых версиях список начинается с первого элемента;
-- размер по умолчанию 4×2, `resizeMode="horizontal|vertical"`;
+- прошедшие уроки в текущем дне отбрасываются, список начинается с текущего или ближайшего следующего; `setScrollPosition` не используется;
+- после последнего урока и в выходной показывается ближайший учебный день с префиксом «Завтра» / «Послезавтра» / «Далее»;
+- два виджета в выборе: «Расписание (4×2)» и «Компактный (2×2)»; оба адаптируются по ширине (`SizeF` на API 31+), `minResizeWidth/Height = 110dp`;
+- компактная вёрстка: короткий заголовок, крупно текущий/ближайший урок, время и строка «Далее»;
+- бейдж «СЛЕД» / «NEXT» стоит сразу после названия предмета; имя ограничивается по ширине и обрезается `ellipsize="end"`;
+- динамические цвета Material You (Android 12+) включаются тумблером в «Оформлении»: фон и текст из `system_neutral1_*`, акцент из `system_accent1_*`;
 - светлая и тёмная темы, русский и английский языки, отображение кабинетов, выходная суббота;
-- бейдж «СЛЕД» / «NEXT» у следующего урока;
 - симуляция времени и дня недели из настроек приложения.
 
 `ScheduleWidgetData.snapshot()` строит заголовок, пустое состояние и строки из одного снимка. Любое исключение при разборе или построении `RemoteViews` перехватывается и заменяется на «Нет данных».
 
-### 8.2 Эксперимент «Капля» (только `feature/capsule-test`)
+### 8.2 Эксперимент «Капля»
 
 Компоненты:
 
@@ -343,7 +348,7 @@ Hive используется в «сыром» режиме: модели не 
 | `test/subject_aliases_test.dart` | 66 | генерация и приоритет алиасов |
 | `test/update_service_test.dart` | 47 | разбор GitHub API, сравнение версий |
 
-Всего 73 теста. `dart analyze` завершается без замечаний. Release APK собирается детерминированно: повторная сборка даёт одинаковый SHA-256.
+Всего 74 теста. `dart analyze` завершается без замечаний. Release APK собирается детерминированно: повторная сборка даёт одинаковый SHA-256.
 
 Kotlin-тестов и `integration_test` в проекте нет; нативные компоненты проверяются на устройстве.
 
@@ -353,9 +358,10 @@ Kotlin-тестов и `integration_test` в проекте нет; нативн
 
 | Ветка | HEAD | Версия | Статус |
 |---|---|---|---|
-| `main` | `c367339` | 1.1.7+12 | стабильная, релиз `v1.1.7` |
-| `dev` | `c367339` | 1.1.7+12 | совпадает с `main` |
-| `feature/capsule-test` | `f669a6c` | 1.1.10+15 | эксперимент, pre-release `v1.1.10-capsule-test` |
+| `main` | актуальный | 1.2.0+16 | единственная рабочая ветка |
+| `dev` | совпадает с `main` | 1.2.0+16 | синхронизирована |
+
+Ветка `feature/capsule-test` влита в `main` и удалена; её коммиты (`6445023`, `8f0b738`, `f669a6c`) теперь в истории `main`.
 
 Релизы эксперимента: `v1.1.8-capsule-test`, `v1.1.9-capsule-test`, `v1.1.10-capsule-test` — все опубликованы как pre-release с APK и SHA-256 в описании.
 
@@ -379,9 +385,8 @@ Kotlin-тестов и `integration_test` в проекте нет; нативн
 
 ## 12. Фактическое состояние кодовой базы
 
-- Все 73 теста проходят; анализатор чистый.
-- Release APK версии 1.1.10 собран из `f669a6c`, SHA-256 `e0413eedb8b1d7a5dccf8afc1a5dd41b7b5d05a1490728c91bd4c9bb6a88b21f`.
-- Рабочее дерево `feature/capsule-test` чистое; коммит и тег запушены.
+- Все 74 теста проходят; анализатор чистый.
+- Release APK версии 1.2.0 собран локально из `main` (без пуша и GitHub Release).
 - Экспериментальный код находится в отдельной фиче-папке `lib/features/capsule`, отдельном сервисе Kotlin и отдельном наборе строк `capsule*`; запускается только вручную из Settings → «ЭКСПЕРИМЕНТ».
 - Самые крупные файлы: `schedule_edit_screen.dart` (1021 строка), `settings_common.dart` (609), `app_state.dart` (592), `schedule_transfer_service.dart` (536), `task_card.dart` (478), `app_strings.dart` (441), `tasks_screen.dart` (430), `task_detail_screen.dart` (406), `homework_parser.dart` (404), `inbox_screen.dart` (397).
 - Логика учебного дня реализована дважды: в Dart (`core/utils/school_day.dart`, `features/schedule/schedule_screen.dart`) и в Kotlin (`ScheduleWidgetData.kt`).

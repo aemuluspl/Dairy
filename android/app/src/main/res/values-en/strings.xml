@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="widget_title">Hash · Schedule</string>
-    <string name="widget_description">Today’s lessons and the time left in class</string>
+    <string name="widget_title_compact">Hash · Compact</string>
+    <string name="widget_description">Lesson schedule (4×2)</string>
+    <string name="widget_description_compact">Current lesson at a glance (2×2)</string>
     <string name="widget_not_loaded">Schedule not loaded</string>
     <string name="capsule_title">Capsule test</string>
     <string name="capsule_subtitle">Hash · Live Updates</string>

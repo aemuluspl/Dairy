@@ -2,6 +2,11 @@
 <!--
   Одна строка списка уроков в виджете. Все атрибуты заданы явно:
   RemoteViews в лаунчере не должен зависеть от разрешения app-стилей.
+
+  Порядок: номер, акцентная черта, название предмета, бейдж «СЛЕД»,
+  растяжка и время. Название имеет wrap_content и ограничивается по
+  ширине из Kotlin (setMaxWidth), поэтому длинный предмет обрезается
+  многоточием, а бейдж остаётся сразу после него и не наползает на время.
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_item_root"
@@ -35,9 +40,9 @@
 
     <TextView
         android:id="@+id/widget_item_name"
-        android:layout_width="0dp"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_weight="1"
+        android:maxWidth="150dp"
         android:textSize="12sp"
         android:textStyle="bold"
         android:fontFamily="sans-serif-medium"
@@ -59,6 +64,12 @@
         android:fontFamily="sans-serif-medium"
         android:maxLines="1"
         android:visibility="gone" />
+
+    <!-- Растяжка: при коротком названии прижимает время к правому краю. -->
+    <FrameLayout
+        android:layout_width="0dp"
+        android:layout_height="1dp"
+        android:layout_weight="1" />
 
     <TextView
         android:id="@+id/widget_item_time"

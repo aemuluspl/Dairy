@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Компактный виджет 2×2: текущий или ближайший урок крупно.
+  При растягивании до 4×2 и шире провайдер сам переключается на полный
+  список уроков. minResize 110dp запрещает полоски 1×4.
+-->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="110dp"
+    android:minHeight="110dp"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="110dp"
+    android:targetCellWidth="2"
+    android:targetCellHeight="2"
+    android:updatePeriodMillis="0"
+    android:initialLayout="@layout/schedule_widget_compact"
+    android:previewLayout="@layout/schedule_widget_compact"
+    android:resizeMode="horizontal|vertical"
+    android:widgetCategory="home_screen"
+    android:description="@string/widget_description_compact" />

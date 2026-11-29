@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="widget_title">Hash · Расписание</string>
-    <string name="widget_description">Уроки на сегодня и время до конца урока</string>
+    <string name="widget_title_compact">Hash · Компактный</string>
+    <string name="widget_description">Расписание уроков (4×2)</string>
+    <string name="widget_description_compact">Текущий урок крупно (2×2)</string>
     <string name="widget_not_loaded">Расписание не загружено</string>
     <string name="capsule_title">Тест Капли</string>
     <string name="capsule_subtitle">Hash · Live Updates</string>
