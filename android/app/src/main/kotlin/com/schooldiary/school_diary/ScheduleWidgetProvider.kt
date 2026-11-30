@@ -56,7 +56,7 @@ abstract class BaseScheduleWidgetProvider : AppWidgetProvider() {
             appWidgetId,
             newOptions,
         )
-        updateSafely(context, appWidgetManager, appWidgetId)
+        updateSafely(context, appWidgetManager, appWidgetId, newOptions)
         notifySafely(context, intArrayOf(appWidgetId))
     }
 
@@ -119,9 +119,10 @@ abstract class BaseScheduleWidgetProvider : AppWidgetProvider() {
         context: Context,
         manager: AppWidgetManager,
         widgetId: Int,
+        options: android.os.Bundle? = null,
     ) {
         val views = try {
-            buildViews(context, manager, widgetId)
+            buildViews(context, manager, widgetId, options)
         } catch (_: Throwable) {
             fallbackViews(context)
         } ?: return
@@ -136,10 +137,16 @@ abstract class BaseScheduleWidgetProvider : AppWidgetProvider() {
         context: Context,
         manager: AppWidgetManager,
         widgetId: Int,
+        options: android.os.Bundle? = null,
     ): RemoteViews {
         val snapshot = ScheduleWidgetData.snapshot(context)
         val palette = ScheduleWidgetData.palette(context, snapshot)
-        val widthDp = ScheduleWidgetData.widgetWidthDp(context, manager, widgetId)
+        val widthDp = ScheduleWidgetData.widgetWidthDp(
+            context,
+            manager,
+            widgetId,
+            options,
+        )
         val compact = if (widthDp > 0f) {
             widthDp < COMPACT_WIDTH_DP
         } else {
@@ -204,17 +211,31 @@ abstract class BaseScheduleWidgetProvider : AppWidgetProvider() {
     }
 
     /**
-     * Компактная вёрстка 2×2: крупно текущий (или ближайший) урок,
-     * время и одна строка «Далее».
+     * Компактная вёрстка 2×2. Стиль приходит из Flutter (`compactStyle`):
+     * «Карточка» — акцентная полоска и плашка «Далее», «Барабан» — три
+     * строки с фокусом на текущем уроке.
      */
     private fun buildCompactViews(
         context: Context,
         snapshot: ScheduleWidgetData.Snapshot,
         palette: ScheduleWidgetData.Palette,
     ): RemoteViews {
+        return if (snapshot.compactStyle == ScheduleWidgetData.STYLE_WHEEL) {
+            buildCompactWheelViews(context, snapshot, palette)
+        } else {
+            buildCompactCardViews(context, snapshot, palette)
+        }
+    }
+
+    /** Стиль «Карточка»: день, акцентная полоска, урок и плашка «Далее». */
+    private fun buildCompactCardViews(
+        context: Context,
+        snapshot: ScheduleWidgetData.Snapshot,
+        palette: ScheduleWidgetData.Palette,
+    ): RemoteViews {
         val views = RemoteViews(
             context.packageName,
-            R.layout.schedule_widget_compact,
+            R.layout.schedule_widget_compact_card,
         )
         views.setInt(
             R.id.widget_compact_root,
@@ -225,7 +246,7 @@ abstract class BaseScheduleWidgetProvider : AppWidgetProvider() {
         views.setTextColor(R.id.widget_compact_day, palette.muted)
 
         val primary = snapshot.rows.firstOrNull()
-        val secondary = snapshot.rows.getOrNull(1)
+        val next = snapshot.rows.getOrNull(1)
         val labels = ScheduleWidgetData.Labels(snapshot.english)
 
         if (primary == null) {
@@ -235,17 +256,16 @@ abstract class BaseScheduleWidgetProvider : AppWidgetProvider() {
             )
             views.setTextColor(R.id.widget_compact_subject, palette.muted)
             views.setViewVisibility(R.id.widget_compact_time, View.GONE)
-            views.setViewVisibility(R.id.widget_compact_next, View.GONE)
+            views.setViewVisibility(R.id.widget_compact_stripe, View.GONE)
         } else {
-            views.setTextViewText(R.id.widget_compact_subject, primary.text)
-            views.setTextColor(
-                R.id.widget_compact_subject,
-                if (primary.style == ScheduleWidgetData.RowStyle.CURRENT) {
-                    palette.accent
-                } else {
-                    palette.primary
-                },
+            views.setViewVisibility(R.id.widget_compact_stripe, View.VISIBLE)
+            views.setInt(
+                R.id.widget_compact_stripe,
+                "setBackgroundColor",
+                palette.accent,
             )
+            views.setTextViewText(R.id.widget_compact_subject, primary.text)
+            views.setTextColor(R.id.widget_compact_subject, palette.primary)
             if (primary.time == null) {
                 views.setViewVisibility(R.id.widget_compact_time, View.GONE)
             } else {
@@ -253,17 +273,95 @@ abstract class BaseScheduleWidgetProvider : AppWidgetProvider() {
                 views.setTextViewText(R.id.widget_compact_time, primary.time)
                 views.setTextColor(R.id.widget_compact_time, palette.muted)
             }
-            if (secondary == null) {
-                views.setViewVisibility(R.id.widget_compact_next, View.GONE)
+        }
+
+        views.setInt(
+            R.id.widget_compact_next_plate,
+            "setBackgroundResource",
+            palette.nextRow,
+        )
+        views.setViewVisibility(
+            R.id.widget_compact_next_plate,
+            if (primary == null) View.GONE else View.VISIBLE,
+        )
+        if (next == null) {
+            views.setTextViewText(R.id.widget_compact_next, labels.endOfDay)
+            views.setTextViewText(R.id.widget_compact_next_time, "")
+        } else {
+            views.setTextViewText(
+                R.id.widget_compact_next,
+                "${labels.next} · ${next.text}",
+            )
+            views.setTextViewText(
+                R.id.widget_compact_next_time,
+                next.startTime.orEmpty(),
+            )
+        }
+        views.setTextColor(R.id.widget_compact_next, palette.muted)
+        views.setTextColor(R.id.widget_compact_next_time, palette.muted)
+
+        attachClick(context, views, R.id.widget_compact_root)
+        return views
+    }
+
+    /** Стиль «Барабан»: предыдущий, текущий в фокусе и следующий урок. */
+    private fun buildCompactWheelViews(
+        context: Context,
+        snapshot: ScheduleWidgetData.Snapshot,
+        palette: ScheduleWidgetData.Palette,
+    ): RemoteViews {
+        val views = RemoteViews(
+            context.packageName,
+            R.layout.schedule_widget_compact_wheel,
+        )
+        views.setInt(
+            R.id.widget_compact_root,
+            "setBackgroundResource",
+            palette.background,
+        )
+        // Верхняя строка: предыдущий урок, а если его нет — заголовок дня.
+        views.setTextViewText(
+            R.id.widget_compact_prev,
+            snapshot.previous ?: snapshot.compactTitle,
+        )
+        views.setTextColor(R.id.widget_compact_prev, palette.compactMuted())
+
+        val primary = snapshot.rows.firstOrNull()
+        val next = snapshot.rows.getOrNull(1)
+        val labels = ScheduleWidgetData.Labels(snapshot.english)
+
+        views.setInt(
+            R.id.widget_compact_center,
+            "setBackgroundResource",
+            palette.nextRow,
+        )
+        if (primary == null) {
+            views.setTextViewText(
+                R.id.widget_compact_subject,
+                snapshot.emptyText,
+            )
+            views.setTextColor(R.id.widget_compact_subject, palette.muted)
+            views.setViewVisibility(R.id.widget_compact_time, View.GONE)
+        } else {
+            views.setTextViewText(R.id.widget_compact_subject, primary.text)
+            views.setTextColor(R.id.widget_compact_subject, palette.primary)
+            if (primary.time == null) {
+                views.setViewVisibility(R.id.widget_compact_time, View.GONE)
             } else {
-                views.setViewVisibility(R.id.widget_compact_next, View.VISIBLE)
-                views.setTextViewText(
-                    R.id.widget_compact_next,
-                    labels.nextLine(secondary.text, secondary.time),
-                )
-                views.setTextColor(R.id.widget_compact_next, palette.muted)
+                views.setViewVisibility(R.id.widget_compact_time, View.VISIBLE)
+                views.setTextViewText(R.id.widget_compact_time, primary.time)
+                views.setTextColor(R.id.widget_compact_time, palette.muted)
             }
         }
+
+        // Нижняя строка: следующий урок с временем начала или «Конец дня».
+        val nextText = when {
+            primary == null -> ""
+            next == null -> labels.endOfDay
+            else -> next.startTime?.let { "${next.text} · $it" } ?: next.text
+        }
+        views.setTextViewText(R.id.widget_compact_next, nextText)
+        views.setTextColor(R.id.widget_compact_next, palette.compactMuted())
 
         attachClick(context, views, R.id.widget_compact_root)
         return views
@@ -409,7 +507,7 @@ abstract class BaseScheduleWidgetProvider : AppWidgetProvider() {
         private const val CLICK_REQUEST = 7412
 
         /** Ниже этой ширины показываем компактную карточку 2×2. */
-        private const val COMPACT_WIDTH_DP = 220f
+        private const val COMPACT_WIDTH_DP = 200f
     }
 }
 

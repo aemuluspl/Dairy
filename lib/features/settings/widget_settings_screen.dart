@@ -41,6 +41,30 @@ class WidgetSettingsScreen extends StatelessWidget {
         physics: const BouncingScrollPhysics(),
         padding: const EdgeInsets.only(top: 2, bottom: 24),
         children: <Widget>[
+          SettingsExpandableCard(
+            icon: Icons.widgets_rounded,
+            title: strings.widgetCompactStyleTitle,
+            value: state.compactStyle == 'wheel'
+                ? strings.widgetCompactStyleWheel
+                : strings.widgetCompactStyleCard,
+            child: SettingsChoiceRow<String>(
+              selected: state.compactStyle,
+              onSelect: state.setCompactStyle,
+              options: <SettingsChoice<String>>[
+                SettingsChoice<String>(
+                  value: 'card',
+                  label: strings.widgetCompactStyleCard,
+                  icon: Icons.article_rounded,
+                ),
+                SettingsChoice<String>(
+                  value: 'wheel',
+                  label: strings.widgetCompactStyleWheel,
+                  icon: Icons.view_week_rounded,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
           SettingsCard(
             padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
             child: Column(

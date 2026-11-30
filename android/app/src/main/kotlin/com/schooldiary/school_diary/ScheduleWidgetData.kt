@@ -25,6 +25,9 @@ object ScheduleWidgetData {
     const val PREFERENCES = "HomeWidgetPreferences"
     const val DATA_KEY = "schedule_data"
 
+    const val STYLE_CARD = "card"
+    const val STYLE_WHEEL = "wheel"
+
     data class Lesson(
         val subject: String,
         val start: Int,
@@ -42,6 +45,7 @@ object ScheduleWidgetData {
         val dark: Boolean,
         val english: Boolean,
         val dynamicColors: Boolean,
+        val compactStyle: String,
         val simulatedMinutes: Int?,
         val simulatedWeekday: Int?,
     )
@@ -55,6 +59,8 @@ object ScheduleWidgetData {
         val number: Int?,
         /** «NEXT» / «СЛЕД» у следующего урока, у остальных строк null. */
         val badgeText: String? = null,
+        /** Только время начала — для компактных стилей. */
+        val startTime: String? = null,
     )
 
     /** Готовый к отрисовке снимок: шапка, пустое состояние и строки. */
@@ -67,6 +73,10 @@ object ScheduleWidgetData {
         val dynamicColors: Boolean,
         val english: Boolean,
         val rows: List<Row>,
+        /** Стиль компактного виджета: `card` или `wheel`. */
+        val compactStyle: String = STYLE_CARD,
+        /** Название предыдущего урока сегодня (для стиля «Барабан»). */
+        val previous: String? = null,
     )
 
     /**
@@ -110,6 +120,17 @@ object ScheduleWidgetData {
             RowStyle.PAST -> withAlpha(primary, 0.18f)
             RowStyle.NEXT -> accent
             else -> withAlpha(primary, 0.38f)
+        }
+
+        /** Приглушённый цвет верхней/нижней строки «Барабана» (~38%). */
+        fun compactMuted(): Int {
+            val alpha = (0xFF * 0.38f).toInt().coerceIn(0, 0xFF)
+            return Color.argb(
+                alpha,
+                Color.red(muted),
+                Color.green(muted),
+                Color.blue(muted),
+            )
         }
     }
 
@@ -163,6 +184,7 @@ object ScheduleWidgetData {
                 dynamicColors = dynamicColors,
                 english = payload.english,
                 rows = emptyList(),
+                compactStyle = payload.compactStyle,
             )
         }
 
@@ -193,6 +215,7 @@ object ScheduleWidgetData {
                 dynamicColors = dynamicColors,
                 english = payload.english,
                 rows = emptyList(),
+                compactStyle = payload.compactStyle,
             )
         }
 
@@ -206,6 +229,7 @@ object ScheduleWidgetData {
                 dynamicColors = dynamicColors,
                 english = payload.english,
                 rows = emptyList(),
+                compactStyle = payload.compactStyle,
             )
         }
 
@@ -225,6 +249,7 @@ object ScheduleWidgetData {
                 dynamicColors = dynamicColors,
                 english = payload.english,
                 rows = emptyList(),
+                compactStyle = payload.compactStyle,
             )
         }
 
@@ -246,8 +271,14 @@ object ScheduleWidgetData {
                 dynamicColors = dynamicColors,
                 english = payload.english,
                 rows = emptyList(),
+                compactStyle = payload.compactStyle,
             )
         }
+        // Предыдущий урок нужен только компактному стилю «Барабан»:
+        // в полный список прошедшие уроки по-прежнему не попадают.
+        val previousLesson = lessons
+            .lastOrNull { it.end <= nowMinutes }
+            ?.let { labels.lessonName(it.subject, it.room, payload.showRooms) }
         return Snapshot(
             title = todayTitle,
             compactTitle = compactToday,
@@ -256,6 +287,8 @@ object ScheduleWidgetData {
             dynamicColors = dynamicColors,
             english = payload.english,
             rows = rows,
+            compactStyle = payload.compactStyle,
+            previous = previousLesson,
         )
     }
 
@@ -288,6 +321,8 @@ object ScheduleWidgetData {
             dynamicColors = payload.dynamicColors,
             english = payload.english,
             rows = rows,
+            compactStyle = payload.compactStyle,
+            previous = null,
         )
     }
 
@@ -345,6 +380,7 @@ object ScheduleWidgetData {
                     style,
                     lesson.number,
                     if (style == RowStyle.NEXT) labels.nextBadge else null,
+                    lesson.startText,
                 ),
             )
         }
@@ -404,6 +440,7 @@ object ScheduleWidgetData {
                 dark = root.optBoolean("dark", false),
                 english = root.optBoolean("english", false),
                 dynamicColors = root.optBoolean("dynamicColors", false),
+                compactStyle = normalizeCompactStyle(root.optString("compactStyle", "")),
                 simulatedMinutes = parseTimeOrNull(
                     root.optString("simulatedTime", ""),
                 ),
@@ -490,10 +527,17 @@ object ScheduleWidgetData {
                 else android.R.color.system_accent1_600,
                 primary,
             )
+            // На акценте: тёмный текст в тёмной теме и светлый — в светлой.
+            val onAccent = systemColor(
+                context,
+                if (dark) android.R.color.system_neutral1_900
+                else android.R.color.system_neutral1_0,
+                if (dark) Color.BLACK else Color.WHITE,
+            )
             return Palette(
                 primary = primary,
                 muted = muted,
-                onAccent = if (dark) Color.BLACK else Color.WHITE,
+                onAccent = onAccent,
                 accent = accent,
                 background = if (dark) {
                     R.drawable.widget_background_dynamic_dark
@@ -571,27 +615,34 @@ object ScheduleWidgetData {
     }
 
     /**
-     * Ширина виджета в dp. На Android 12+ берём максимальный SizeF из
-     * options (портрет/ландшафт), на старых версиях — minWidth.
+     * Ширина виджета в dp. На Realme UI и некоторых других лаунчерах
+     * `OPTION_APPWIDGET_SIZES` и `OPTION_APPWIDGET_MIN_WIDTH` при старте
+     * могут возвращать 0, поэтому берём максимум из обоих источников.
+     * Если оба нулевые, провайдер сам выбирает вёрстку по умолчанию.
      */
     @Suppress("DEPRECATION")
     fun widgetWidthDp(
         context: Context,
         manager: AppWidgetManager,
         widgetId: Int,
+        overrideOptions: android.os.Bundle? = null,
     ): Float {
         return try {
             val density = context.resources.displayMetrics.density
                 .coerceAtLeast(1f)
-            val options = manager.getAppWidgetOptions(widgetId)
+            val options = overrideOptions ?: manager.getAppWidgetOptions(widgetId)
+            val minWidth = options
+                .getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
+                .toFloat()
+            var sizeWidth = 0f
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 val sizes = options.getParcelableArrayList<SizeF>(
                     AppWidgetManager.OPTION_APPWIDGET_SIZES,
                 )
                 val widest = sizes?.maxOfOrNull { it.width } ?: 0f
-                if (widest > 0f) return widest / density
+                if (widest > 0f) sizeWidth = widest / density
             }
-            options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).toFloat()
+            maxOf(minWidth, sizeWidth)
         } catch (_: Throwable) {
             0f
         }
@@ -608,6 +659,11 @@ object ScheduleWidgetData {
         } catch (_: Throwable) {
             fallback
         }
+    }
+
+    /** Неизвестное или пустое значение стиля трактуем как «Карточка». */
+    fun normalizeCompactStyle(value: String?): String {
+        return if (value?.trim()?.lowercase() == STYLE_WHEEL) STYLE_WHEEL else STYLE_CARD
     }
 
     /// «HH:mm» → минуты от полуночи, либо null для пустой/битой строки.
@@ -660,6 +716,7 @@ object ScheduleWidgetData {
         val noLessons: String
             get() = if (english) "No lessons today" else "Сегодня уроков нет"
         val nextBadge: String get() = if (english) "NEXT" else "СЛЕД"
+        val endOfDay: String get() = if (english) "End of day" else "Конец дня"
         val placeholderSubject: String
             get() = if (english) "Lesson" else "Предмет"
 

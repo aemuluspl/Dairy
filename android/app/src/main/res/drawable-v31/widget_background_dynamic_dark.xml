@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Material You: тёмный фон виджета из системной палитры (API 31+). -->
+<!-- Material You, тёмная тема: контейнер из system_neutral2_800 (API 31+). -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
-    <solid android:color="@android:color/system_neutral1_900" />
+    <solid android:color="@android:color/system_neutral2_800" />
     <corners android:radius="20dp" />
     <stroke
         android:width="1dp"
-        android:color="@android:color/system_neutral1_800" />
+        android:color="@android:color/system_neutral2_700" />
 </shape>

@@ -263,6 +263,10 @@ class Strings {
         'The widget and schedule will open the selected day',
       );
   String get widgetWeekdaySystem => _t('Системный день', 'System day');
+  String get widgetCompactStyleTitle =>
+      _t('Стиль компактного виджета', 'Compact widget style');
+  String get widgetCompactStyleCard => _t('Карточка', 'Card');
+  String get widgetCompactStyleWheel => _t('Барабан', 'Wheel');
   String get appearance => _t('ОФОРМЛЕНИЕ', 'APPEARANCE');
   String get themeLight => _t('Светлая', 'Light');
   String get themeDark => _t('Тёмная', 'Dark');

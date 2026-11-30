@@ -276,6 +276,59 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('стиль компактного виджета сохраняется в настройках', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(1290, 2790);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AppState>.value(
+        value: state,
+        child: const SchoolDiaryApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(PillNavBar),
+        matching: find.text('Settings'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final widgetCard = find.text('Настройки виджета');
+    for (var attempt = 0; attempt < 4; attempt++) {
+      if (widgetCard.evaluate().isNotEmpty) break;
+      await tester.drag(find.byType(SettingsScreen), const Offset(0, -220));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(widgetCard);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Стиль компактного виджета'), findsOneWidget);
+    expect(state.compactStyle, 'card');
+
+    await tester.tap(find.text('Стиль компактного виджета'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Барабан'));
+    await tester.pumpAndSettle();
+
+    expect(state.compactStyle, 'wheel');
+    expect(state.settingsRepository.loadCompactStyle(), 'wheel');
+
+    await tester.tap(find.text('Карточка'));
+    await tester.pumpAndSettle();
+
+    expect(state.compactStyle, 'card');
+    expect(state.settingsRepository.loadCompactStyle(), 'card');
+
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('редактор расписания добавляет и удаляет урок', (
     WidgetTester tester,
   ) async {

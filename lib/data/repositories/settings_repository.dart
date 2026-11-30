@@ -12,6 +12,7 @@ class SettingsRepository {
   static const String _showRoomsKey = 'showRooms';
   static const String _navBarStyleKey = 'navBarStyle';
   static const String _dynamicColorsKey = 'dynamicColors';
+  static const String _compactStyleKey = 'compactStyle';
   static const String _widgetSimulatedTimeKey = 'widgetSimulatedTime';
   static const String _widgetSimulatedWeekdayKey = 'widgetSimulatedWeekday';
   static const String _holidaysKey = 'holidays';
@@ -53,6 +54,15 @@ class SettingsRepository {
 
   Future<void> saveDynamicColors(bool value) =>
       _box.put(_dynamicColorsKey, value);
+
+  /// Стиль компактного виджета: `card` («Карточка») или `wheel` («Барабан»).
+  String loadCompactStyle() {
+    final value = _box.get(_compactStyleKey);
+    return value == 'wheel' ? 'wheel' : 'card';
+  }
+
+  Future<void> saveCompactStyle(String value) =>
+      _box.put(_compactStyleKey, value == 'wheel' ? 'wheel' : 'card');
 
   NavBarStyle loadNavBarStyle() =>
       NavBarStyle.fromId(_box.get(_navBarStyleKey));

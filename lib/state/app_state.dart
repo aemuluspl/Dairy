@@ -48,6 +48,7 @@ class AppState extends ChangeNotifier {
   bool _showRooms = true;
   NavBarStyle _navBarStyle = NavBarStyle.classic;
   bool _dynamicColors = false;
+  String _compactStyle = 'card';
   String? _widgetSimulatedTime;
   int? _widgetSimulatedWeekday;
   bool _saturdayOff = false;
@@ -77,6 +78,7 @@ class AppState extends ChangeNotifier {
   bool get showRooms => _showRooms;
   NavBarStyle get navBarStyle => _navBarStyle;
   bool get dynamicColors => _dynamicColors;
+  String get compactStyle => _compactStyle;
   String? get widgetSimulatedTime => _widgetSimulatedTime;
   int? get widgetSimulatedWeekday => _widgetSimulatedWeekday;
 
@@ -180,6 +182,7 @@ class AppState extends ChangeNotifier {
     _showRooms = settingsRepository.loadShowRooms();
     _navBarStyle = settingsRepository.loadNavBarStyle();
     _dynamicColors = settingsRepository.loadDynamicColors();
+    _compactStyle = settingsRepository.loadCompactStyle();
     _widgetSimulatedTime = settingsRepository.loadWidgetSimulatedTime();
     _widgetSimulatedWeekday = settingsRepository.loadWidgetSimulatedWeekday();
     _saturdayOff = settingsRepository.loadSaturdayOff();
@@ -320,6 +323,16 @@ class AppState extends ChangeNotifier {
     _dynamicColors = value;
     notifyListeners();
     await settingsRepository.saveDynamicColors(value);
+    unawaited(_syncWidget());
+  }
+
+  /// Стиль компактного виджета: «Карточка» (`card`) или «Барабан» (`wheel`).
+  Future<void> setCompactStyle(String style) async {
+    final normalized = style == 'wheel' ? 'wheel' : 'card';
+    if (_compactStyle == normalized) return;
+    _compactStyle = normalized;
+    notifyListeners();
+    await settingsRepository.saveCompactStyle(normalized);
     unawaited(_syncWidget());
   }
 
@@ -575,6 +588,7 @@ class AppState extends ChangeNotifier {
       dark: dark,
       english: _language == AppLanguage.english,
       dynamicColors: _dynamicColors,
+      compactStyle: _compactStyle,
       simulatedTime: _widgetSimulatedTime,
       simulatedWeekday: _widgetSimulatedWeekday,
     );
