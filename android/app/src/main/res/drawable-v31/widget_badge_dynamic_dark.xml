@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Material You: бейдж «СЛЕД» в системном акценте (API 31+). -->
-<shape xmlns:android="http://schemas.android.com/apk/res/android"
-    android:shape="rectangle">
-    <solid android:color="@android:color/system_accent1_200" />
-    <corners android:radius="5dp" />
-</shape>
+<!-- Material You: спокойный бейдж «СЛЕД» (~20% акцента). -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:alpha="0.20">
+        <shape android:shape="rectangle">
+            <solid android:color="@android:color/system_accent1_200" />
+            <corners android:radius="5dp" />
+        </shape>
+    </item>
+</layer-list>

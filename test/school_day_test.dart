@@ -18,11 +18,12 @@ void main() {
       weekday: day,
   };
 
-  test('до конца уроков день помечен «сегодня»', () {
+  test('до конца уроков день помечен «сегодня» и остаётся активным', () {
     final marks = resolveDayMarks(DateTime(2026, 11, 11, 10), schedule);
 
     expect(marks.today, DateTime.wednesday);
     expect(marks.tomorrow, isNull);
+    expect(marks.active, DateTime.wednesday);
   });
 
   test('после последнего урока «сегодня» уходит на следующий день', () {
@@ -30,6 +31,28 @@ void main() {
 
     expect(marks.today, isNull);
     expect(marks.tomorrow, DateTime.thursday);
+    expect(marks.active, DateTime.thursday);
+  });
+
+  test('в минуту окончания последнего урока активен уже следующий день', () {
+    // Последний урок заканчивается в 14:05. Ровно в эту минуту карточка
+    // сегодняшнего дня должна свернуться, а следующая — раскрыться.
+    final marks = resolveDayMarks(DateTime(2026, 11, 11, 14, 5), schedule);
+
+    expect(marks.today, isNull);
+    expect(marks.tomorrow, DateTime.thursday);
+    expect(marks.active, DateTime.thursday);
+  });
+
+  test('в пятницу после уроков активен следующий учебный день', () {
+    final marks = resolveDayMarks(
+      DateTime(2026, 11, 13, 15),
+      schedule,
+      saturdayOff: true,
+    );
+
+    expect(marks.today, isNull);
+    expect(marks.active, DateTime.monday);
   });
 
   test('в воскресенье «завтра» — понедельник', () {

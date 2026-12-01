@@ -25,6 +25,7 @@ class HomeWidgetService {
     required bool english,
     required bool dynamicColors,
     required String compactStyle,
+    required bool translucent,
     String? simulatedTime,
     int? simulatedWeekday,
   }) async {
@@ -46,6 +47,7 @@ class HomeWidgetService {
         'english': english,
         'dynamicColors': dynamicColors,
         'compactStyle': compactStyle,
+        'translucent': translucent,
         if (simulatedTime != null) 'simulatedTime': simulatedTime,
         if (simulatedWeekday != null) 'simulatedWeekday': simulatedWeekday,
         'days': days,

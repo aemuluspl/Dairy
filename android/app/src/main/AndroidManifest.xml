@@ -3,14 +3,15 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <!-- Проверка обновлений через GitHub Releases API. -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Эксперимент «Капля»: постоянное уведомление с таймером. -->
+    <!-- «Капсула»: постоянное уведомление с таймером и автозапуск. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
-        android:label="Hash"
+        android:label="Diary"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
@@ -86,18 +87,33 @@
             android:exported="false" />
 
         <!--
-            Эксперимент «Капля»: foreground-сервис с постоянным
-            уведомлением и обратным отсчётом. specialUse — потому что
-            это тестовый сценарий live update, а не данные/медиа.
+            Будильник границ уроков: обновляет оба виджета и их ListView.
+            Отдельный receiver не привязан к конкретному экземпляру виджета.
         -->
+        <receiver
+            android:name=".ScheduleWidgetRefreshReceiver"
+            android:exported="false" />
+
+        <!-- «Капсула»: foreground-сервис с уроком/переменой и Chronometer. -->
         <service
-            android:name=".CapsuleTestService"
+            android:name=".CapsuleService"
             android:exported="false"
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="live_updates_capsule_test" />
+                android:value="live_updates_school_schedule" />
         </service>
+
+        <!-- Границы уроков для Капсулы + восстановление после перезагрузки. -->
+        <receiver
+            android:name=".CapsuleAlarmReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and

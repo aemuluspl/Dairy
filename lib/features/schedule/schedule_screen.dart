@@ -156,13 +156,14 @@ class ScheduleScreen extends StatelessWidget {
                             day: day,
                             date: weekStart.add(Duration(days: day - 1)),
                             lessons: state.lessonsFor(day),
+                            isActive: day == marks.active,
                             isToday: day == marks.today,
                             isTomorrow: day == marks.tomorrow,
                             showRooms: state.showRooms,
                             saturdayOff: state.saturdayOff,
                             strings: strings,
                             initiallyExpanded: day ==
-                                (marks.today ??
+                                (marks.active ??
                                     marks.tomorrow ??
                                     DateTime.monday),
                           ),
@@ -178,8 +179,9 @@ class ScheduleScreen extends StatelessWidget {
   }
 }
 
-/// Перерисовывает вкладку в полночь: даты недели и бейджи «сегодня/завтра»
-/// не должны «застывать» на вчерашнем дне.
+/// Перерисовывает вкладку на каждой минуте: активный день, обводка и
+/// авто-раскрытие должны переключаться сразу после звонка, а не только
+/// в полночь. Симулированное время меняется через notifyListeners.
 class _WeekTicker extends StatefulWidget {
   const _WeekTicker({required this.builder});
 
@@ -195,17 +197,23 @@ class _WeekTickerState extends State<_WeekTicker> {
   @override
   void initState() {
     super.initState();
-    _scheduleMidnight();
+    _scheduleNextMinute();
   }
 
-  void _scheduleMidnight() {
+  void _scheduleNextMinute() {
     _timer?.cancel();
     final now = DateTime.now();
-    final nextMidnight = DateTime(now.year, now.month, now.day + 1);
-    _timer = Timer(nextMidnight.difference(now), () {
+    final next = DateTime(
+      now.year,
+      now.month,
+      now.day,
+      now.hour,
+      now.minute + 1,
+    );
+    _timer = Timer(next.difference(now) + const Duration(milliseconds: 80), () {
       if (!mounted) return;
       setState(() {});
-      _scheduleMidnight();
+      _scheduleNextMinute();
     });
   }
 
@@ -298,6 +306,7 @@ class _DayCard extends StatefulWidget {
     required this.day,
     required this.date,
     required this.lessons,
+    required this.isActive,
     required this.isToday,
     required this.isTomorrow,
     required this.initiallyExpanded,
@@ -309,6 +318,7 @@ class _DayCard extends StatefulWidget {
   final int day;
   final DateTime date;
   final List<Lesson> lessons;
+  final bool isActive;
   final bool isToday;
   final bool isTomorrow;
   final bool initiallyExpanded;
@@ -332,6 +342,12 @@ class _DayCardState extends State<_DayCard> {
   @override
   void didUpdateWidget(covariant _DayCard oldWidget) {
     super.didUpdateWidget(oldWidget);
+    // Активный день сменился (например, закончился последний урок) —
+    // старая карточка сворачивается, новая раскрывается и получает контур.
+    if (oldWidget.isActive != widget.isActive) {
+      setState(() => _expanded = widget.isActive && !_isConfiguredDayOff);
+      return;
+    }
     // Субботу только что сделали выходным — сворачиваем карточку, даже если
     // пользователь успел её раскрыть.
     if (!oldWidget.saturdayOff &&
@@ -345,7 +361,7 @@ class _DayCardState extends State<_DayCard> {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final highlight = widget.isToday;
+    final highlight = widget.isActive;
 
     return Container(
       decoration: BoxDecoration(
@@ -425,7 +441,8 @@ class _DayCardState extends State<_DayCard> {
                                   ),
                                 ),
                               ),
-                              if (highlight || widget.isTomorrow) ...<Widget>[
+                              if (widget.isToday ||
+                                  widget.isTomorrow) ...<Widget>[
                                 const SizedBox(width: 6),
                                 Container(
                                   padding: const EdgeInsets.symmetric(
@@ -433,19 +450,19 @@ class _DayCardState extends State<_DayCard> {
                                     vertical: 2,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: highlight
+                                    color: widget.isToday
                                         ? palette.accentSoft
                                         : palette.chip,
                                     borderRadius: BorderRadius.circular(99),
                                   ),
                                   child: Text(
-                                    highlight
+                                    widget.isToday
                                         ? widget.strings.todayBadge
                                         : widget.strings.tomorrowBadge,
                                     style: TextStyle(
                                       fontSize: 9,
                                       fontWeight: FontWeight.w800,
-                                      color: highlight
+                                      color: widget.isToday
                                           ? palette.textPrimary
                                           : palette.textSecondary,
                                     ),

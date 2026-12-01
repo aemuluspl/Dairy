@@ -65,6 +65,61 @@ class WidgetSettingsScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 10),
+          SettingsExpandableCard(
+            icon: Icons.wallpaper_rounded,
+            title: strings.widgetBackgroundTitle,
+            value: state.widgetTranslucent
+                ? strings.widgetBackgroundTranslucent
+                : strings.widgetBackgroundOpaque,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(2, 2, 2, 6),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  SettingsChoiceRow<String>(
+                    selected:
+                        state.widgetTranslucent ? 'translucent' : 'opaque',
+                    onSelect: (value) =>
+                        state.setWidgetTranslucent(value == 'translucent'),
+                    options: <SettingsChoice<String>>[
+                      SettingsChoice<String>(
+                        value: 'translucent',
+                        label: strings.widgetBackgroundTranslucent,
+                        icon: Icons.blur_on_rounded,
+                      ),
+                      SettingsChoice<String>(
+                        value: 'opaque',
+                        label: strings.widgetBackgroundOpaque,
+                        icon: Icons.square_rounded,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    strings.widgetBackgroundHint,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      height: 1.3,
+                      fontWeight: FontWeight.w600,
+                      color: palette.textMuted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          SettingsCard(
+            padding: const EdgeInsets.fromLTRB(14, 6, 14, 8),
+            child: SettingsSwitchRow(
+              icon: Icons.palette_rounded,
+              title: strings.dynamicColorsTitle,
+              subtitle: strings.dynamicColorsSubtitle,
+              value: state.dynamicColors,
+              onChanged: state.setDynamicColors,
+            ),
+          ),
+          const SizedBox(height: 10),
           SettingsCard(
             padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
             child: Column(

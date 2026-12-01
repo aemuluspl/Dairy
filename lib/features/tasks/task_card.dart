@@ -30,8 +30,10 @@ class TaskCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final strings = context.read<AppState>().strings;
-    final overdue = !task.isCompleted && task.deadline.isBefore(DateTime.now());
+    final appState = context.read<AppState>();
+    final strings = appState.strings;
+    final overdue =
+        !task.isCompleted && task.deadline.isBefore(appState.nowForDisplay);
 
     return _SwipeAction(
       completed: task.isCompleted,

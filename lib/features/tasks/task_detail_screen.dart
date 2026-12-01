@@ -115,9 +115,10 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final strings = context.watch<AppState>().strings;
+    final appState = context.watch<AppState>();
+    final strings = appState.strings;
     final overdue =
-        !_task.isCompleted && _task.deadline.isBefore(DateTime.now());
+        !_task.isCompleted && _task.deadline.isBefore(appState.nowForDisplay);
 
     return Scaffold(
       backgroundColor: palette.background,

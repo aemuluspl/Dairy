@@ -104,7 +104,7 @@ class _TasksScreenState extends State<TasksScreen> {
     final palette = context.palette;
     final state = context.watch<AppState>();
     final strings = state.strings;
-    final now = DateTime.now();
+    final now = state.nowForDisplay;
     final tasks = state.tasks
         .where((task) => !_hiddenTaskIds.contains(task.id))
         .toList(growable: false);

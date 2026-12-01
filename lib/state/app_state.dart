@@ -18,6 +18,7 @@ import '../domain/homework_parser.dart';
 import '../domain/school_calendar.dart';
 import '../domain/subject_aliases.dart';
 import '../domain/subject_resolver.dart';
+import '../services/capsule_service.dart';
 import '../services/home_widget_service.dart';
 import '../services/schedule_transfer_service.dart';
 import '../services/update_service.dart';
@@ -49,6 +50,9 @@ class AppState extends ChangeNotifier {
   NavBarStyle _navBarStyle = NavBarStyle.classic;
   bool _dynamicColors = false;
   String _compactStyle = 'card';
+  bool _widgetTranslucent = true;
+  bool _capsuleEnabled = false;
+  bool _capsuleAutoStart = true;
   String? _widgetSimulatedTime;
   int? _widgetSimulatedWeekday;
   bool _saturdayOff = false;
@@ -79,11 +83,15 @@ class AppState extends ChangeNotifier {
   NavBarStyle get navBarStyle => _navBarStyle;
   bool get dynamicColors => _dynamicColors;
   String get compactStyle => _compactStyle;
+  bool get widgetTranslucent => _widgetTranslucent;
+  bool get capsuleEnabled => _capsuleEnabled;
+  bool get capsuleAutoStart => _capsuleAutoStart;
   String? get widgetSimulatedTime => _widgetSimulatedTime;
   int? get widgetSimulatedWeekday => _widgetSimulatedWeekday;
 
-  /// Время отрисовки расписания и виджета. Отладочная симуляция дня или
-  /// времени подменяет системные часы, не трогая остальные данные.
+  /// Единый источник текущего времени для всего приложения: расписания,
+  /// активного дня, авто-раскрытия карточек, виджета и Капсулы. Отладочная
+  /// симуляция дня или времени подменяет системные часы, не трогая данные.
   DateTime get nowForDisplay {
     var now = DateTime.now();
     final weekday = _widgetSimulatedWeekday;
@@ -183,6 +191,9 @@ class AppState extends ChangeNotifier {
     _navBarStyle = settingsRepository.loadNavBarStyle();
     _dynamicColors = settingsRepository.loadDynamicColors();
     _compactStyle = settingsRepository.loadCompactStyle();
+    _widgetTranslucent = settingsRepository.loadWidgetTranslucent();
+    _capsuleEnabled = settingsRepository.loadCapsuleEnabled();
+    _capsuleAutoStart = settingsRepository.loadCapsuleAutoStart();
     _widgetSimulatedTime = settingsRepository.loadWidgetSimulatedTime();
     _widgetSimulatedWeekday = settingsRepository.loadWidgetSimulatedWeekday();
     _saturdayOff = settingsRepository.loadSaturdayOff();
@@ -224,7 +235,7 @@ class AppState extends ChangeNotifier {
   }
 
   Future<int> distribute(String rawText) async {
-    final parsed = parseText(rawText);
+    final parsed = parseText(rawText, now: nowForDisplay);
     if (parsed.isEmpty) return 0;
 
     final created = parsed
@@ -334,6 +345,33 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     await settingsRepository.saveCompactStyle(normalized);
     unawaited(_syncWidget());
+  }
+
+  /// Полупрозрачный фон виджета. `false` — непрозрачный.
+  Future<void> setWidgetTranslucent(bool value) async {
+    if (_widgetTranslucent == value) return;
+    _widgetTranslucent = value;
+    notifyListeners();
+    await settingsRepository.saveWidgetTranslucent(value);
+    unawaited(_syncWidget());
+  }
+
+  /// Главный тумблер «Капсулы».
+  Future<void> setCapsuleEnabled(bool value) async {
+    if (_capsuleEnabled == value) return;
+    _capsuleEnabled = value;
+    notifyListeners();
+    await settingsRepository.saveCapsuleEnabled(value);
+    unawaited(_syncCapsule());
+  }
+
+  /// Автозапуск «Капсулы» в учебные дни.
+  Future<void> setCapsuleAutoStart(bool value) async {
+    if (_capsuleAutoStart == value) return;
+    _capsuleAutoStart = value;
+    notifyListeners();
+    await settingsRepository.saveCapsuleAutoStart(value);
+    unawaited(_syncCapsule());
   }
 
   /// Отладочное время нативного виджета. `null` — системное время.
@@ -589,8 +627,19 @@ class AppState extends ChangeNotifier {
       english: _language == AppLanguage.english,
       dynamicColors: _dynamicColors,
       compactStyle: _compactStyle,
+      translucent: _widgetTranslucent,
       simulatedTime: _widgetSimulatedTime,
       simulatedWeekday: _widgetSimulatedWeekday,
+    );
+    // Капсула читает тот же `schedule_data`, поэтому синхронизируется
+    // только после записи свежего снимка виджета.
+    await _syncCapsule();
+  }
+
+  Future<void> _syncCapsule() async {
+    await CapsuleBridge.sync(
+      enabled: _capsuleEnabled,
+      autoStart: _capsuleAutoStart,
     );
   }
 

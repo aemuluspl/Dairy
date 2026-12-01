@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="widget_title">Hash · Расписание</string>
-    <string name="widget_title_compact">Hash · Компактный</string>
+    <string name="widget_title">Diary · Расписание</string>
+    <string name="widget_title_compact">Diary · Компактный</string>
     <string name="widget_description">Расписание уроков (4×2)</string>
     <string name="widget_description_compact">Текущий урок крупно (2×2)</string>
     <string name="widget_not_loaded">Расписание не загружено</string>
-    <string name="capsule_title">Тест Капли</string>
-    <string name="capsule_subtitle">Hash · Live Updates</string>
+    <string name="capsule_title">Капсула</string>
+    <string name="capsule_subtitle">Diary · Live Updates</string>
     <string name="capsule_until">Обратный отсчёт до %1$s</string>
     <string name="capsule_stop">Остановить</string>
-    <string name="capsule_channel_name">Тест Капли</string>
-    <string name="capsule_channel_description">Постоянное уведомление с обратным отсчётом</string>
+    <string name="capsule_channel_name">Капсула</string>
+    <string name="capsule_channel_description">Текущий урок и перемена по расписанию</string>
 </resources>

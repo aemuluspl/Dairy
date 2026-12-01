@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 
+import 'core/app_info.dart';
 import 'core/i18n/app_strings.dart';
 import 'core/theme/app_theme.dart';
 import 'features/shell/home_shell.dart';
@@ -16,7 +17,7 @@ class SchoolDiaryApp extends StatelessWidget {
     final state = context.watch<AppState>();
 
     return MaterialApp(
-      title: 'Hash',
+      title: AppInfo.displayName,
       debugShowCheckedModeBanner: false,
       locale: state.language == AppLanguage.english
           ? const Locale('en', 'US')

@@ -13,6 +13,9 @@ class SettingsRepository {
   static const String _navBarStyleKey = 'navBarStyle';
   static const String _dynamicColorsKey = 'dynamicColors';
   static const String _compactStyleKey = 'compactStyle';
+  static const String _widgetTranslucentKey = 'widgetTranslucent';
+  static const String _capsuleEnabledKey = 'capsuleEnabled';
+  static const String _capsuleAutoStartKey = 'capsuleAutoStart';
   static const String _widgetSimulatedTimeKey = 'widgetSimulatedTime';
   static const String _widgetSimulatedWeekdayKey = 'widgetSimulatedWeekday';
   static const String _holidaysKey = 'holidays';
@@ -63,6 +66,25 @@ class SettingsRepository {
 
   Future<void> saveCompactStyle(String value) =>
       _box.put(_compactStyleKey, value == 'wheel' ? 'wheel' : 'card');
+
+  /// Полупрозрачный фон нативного виджета (по умолчанию включён).
+  bool loadWidgetTranslucent() =>
+      _box.get(_widgetTranslucentKey) as bool? ?? true;
+
+  Future<void> saveWidgetTranslucent(bool value) =>
+      _box.put(_widgetTranslucentKey, value);
+
+  /// «Капсула» (Live Alerts): главный тумблер и автозапуск в учебные дни.
+  bool loadCapsuleEnabled() => _box.get(_capsuleEnabledKey) as bool? ?? false;
+
+  Future<void> saveCapsuleEnabled(bool value) =>
+      _box.put(_capsuleEnabledKey, value);
+
+  bool loadCapsuleAutoStart() =>
+      _box.get(_capsuleAutoStartKey) as bool? ?? true;
+
+  Future<void> saveCapsuleAutoStart(bool value) =>
+      _box.put(_capsuleAutoStartKey, value);
 
   NavBarStyle loadNavBarStyle() =>
       NavBarStyle.fromId(_box.get(_navBarStyleKey));

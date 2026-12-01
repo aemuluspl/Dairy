@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Material You: плашка текущего урока в системном акценте (API 31+). -->
-<shape xmlns:android="http://schemas.android.com/apk/res/android"
-    android:shape="rectangle">
-    <solid android:color="@android:color/system_accent1_200" />
-    <corners android:radius="10dp" />
-</shape>
+<!-- Material You: мягкая тонировка текущего урока (~18% акцента). -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:alpha="0.18">
+        <shape android:shape="rectangle">
+            <solid android:color="@android:color/system_accent1_200" />
+            <corners android:radius="10dp" />
+        </shape>
+    </item>
+</layer-list>

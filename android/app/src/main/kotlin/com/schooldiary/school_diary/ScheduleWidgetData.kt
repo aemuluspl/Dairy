@@ -46,6 +46,7 @@ object ScheduleWidgetData {
         val english: Boolean,
         val dynamicColors: Boolean,
         val compactStyle: String,
+        val translucent: Boolean,
         val simulatedMinutes: Int?,
         val simulatedWeekday: Int?,
     )
@@ -75,6 +76,8 @@ object ScheduleWidgetData {
         val rows: List<Row>,
         /** Стиль компактного виджета: `card` или `wheel`. */
         val compactStyle: String = STYLE_CARD,
+        /** Полупрозрачный фон: обои мягко просвечивают сквозь виджет. */
+        val translucent: Boolean = true,
         /** Название предыдущего урока сегодня (для стиля «Барабан»). */
         val previous: String? = null,
     )
@@ -116,7 +119,8 @@ object ScheduleWidgetData {
         }
 
         fun stripeColor(style: RowStyle): Int = when (style) {
-            RowStyle.CURRENT -> onAccent
+            // Ярким остаётся только индикатор слева, текст — контрастный.
+            RowStyle.CURRENT -> accent
             RowStyle.PAST -> withAlpha(primary, 0.18f)
             RowStyle.NEXT -> accent
             else -> withAlpha(primary, 0.38f)
@@ -185,6 +189,7 @@ object ScheduleWidgetData {
                 english = payload.english,
                 rows = emptyList(),
                 compactStyle = payload.compactStyle,
+                translucent = payload.translucent,
             )
         }
 
@@ -216,6 +221,7 @@ object ScheduleWidgetData {
                 english = payload.english,
                 rows = emptyList(),
                 compactStyle = payload.compactStyle,
+                translucent = payload.translucent,
             )
         }
 
@@ -230,13 +236,17 @@ object ScheduleWidgetData {
                 english = payload.english,
                 rows = emptyList(),
                 compactStyle = payload.compactStyle,
+                translucent = payload.translucent,
             )
         }
 
         // Последний урок сегодня уже закончился: показываем расписание
         // следующего учебного дня, а не пустой вечер. Время для такого дня
         // отрицательное, поэтому первый урок сразу получает стиль NEXT.
-        if (nowMinutes > lessons.maxOf { it.end }) {
+        // `>=`, а не `>`: в минуту окончания последнего урока список
+        // обязан сразу перескочить на следующий день, не показывая
+        // «Сегодня уроков нет» ни на один кадр.
+        if (nowMinutes >= lessons.maxOf { it.end }) {
             val upcoming = upcomingDay(payload, day)
             if (upcoming != null) {
                 return upcomingSnapshot(upcoming, payload, labels, dark)
@@ -250,6 +260,7 @@ object ScheduleWidgetData {
                 english = payload.english,
                 rows = emptyList(),
                 compactStyle = payload.compactStyle,
+                translucent = payload.translucent,
             )
         }
 
@@ -272,6 +283,7 @@ object ScheduleWidgetData {
                 english = payload.english,
                 rows = emptyList(),
                 compactStyle = payload.compactStyle,
+                translucent = payload.translucent,
             )
         }
         // Предыдущий урок нужен только компактному стилю «Барабан»:
@@ -288,6 +300,7 @@ object ScheduleWidgetData {
             english = payload.english,
             rows = rows,
             compactStyle = payload.compactStyle,
+            translucent = payload.translucent,
             previous = previousLesson,
         )
     }
@@ -322,6 +335,7 @@ object ScheduleWidgetData {
             english = payload.english,
             rows = rows,
             compactStyle = payload.compactStyle,
+            translucent = payload.translucent,
             previous = null,
         )
     }
@@ -441,6 +455,7 @@ object ScheduleWidgetData {
                 english = root.optBoolean("english", false),
                 dynamicColors = root.optBoolean("dynamicColors", false),
                 compactStyle = normalizeCompactStyle(root.optString("compactStyle", "")),
+                translucent = root.optBoolean("translucent", true),
                 simulatedMinutes = parseTimeOrNull(
                     root.optString("simulatedTime", ""),
                 ),
@@ -527,22 +542,26 @@ object ScheduleWidgetData {
                 else android.R.color.system_accent1_600,
                 primary,
             )
-            // На акценте: тёмный текст в тёмной теме и светлый — в светлой.
+            // Мягкая тонировка акцента: светлый текст в тёмной теме,
+            // тёмный — в светлой.
             val onAccent = systemColor(
                 context,
-                if (dark) android.R.color.system_neutral1_900
-                else android.R.color.system_neutral1_0,
-                if (dark) Color.BLACK else Color.WHITE,
+                if (dark) android.R.color.system_neutral1_50
+                else android.R.color.system_neutral1_900,
+                if (dark) DARK_TEXT else LIGHT_TEXT,
             )
             return Palette(
                 primary = primary,
                 muted = muted,
                 onAccent = onAccent,
                 accent = accent,
-                background = if (dark) {
-                    R.drawable.widget_background_dynamic_dark
-                } else {
-                    R.drawable.widget_background_dynamic_light
+                background = when {
+                    snapshot.translucent && dark ->
+                        R.drawable.widget_background_dynamic_dark_translucent
+                    snapshot.translucent ->
+                        R.drawable.widget_background_dynamic_light_translucent
+                    dark -> R.drawable.widget_background_dynamic_dark
+                    else -> R.drawable.widget_background_dynamic_light
                 },
                 badgeBackground = if (dark) {
                     R.drawable.widget_badge_dynamic_dark
@@ -575,10 +594,12 @@ object ScheduleWidgetData {
             muted = muted,
             onAccent = if (dark) Color.BLACK else Color.WHITE,
             accent = primary,
-            background = if (dark) {
-                R.drawable.widget_background_dark
-            } else {
-                R.drawable.widget_background_light
+            background = when {
+                snapshot.translucent && dark ->
+                    R.drawable.widget_background_dark_translucent
+                snapshot.translucent -> R.drawable.widget_background_light_translucent
+                dark -> R.drawable.widget_background_dark
+                else -> R.drawable.widget_background_light
             },
             badgeBackground = if (dark) {
                 R.drawable.widget_badge_dark

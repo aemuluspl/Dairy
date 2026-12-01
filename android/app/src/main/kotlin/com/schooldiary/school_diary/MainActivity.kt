@@ -2,7 +2,6 @@ package com.schooldiary.school_diary
 
 import android.Manifest
 import android.app.NotificationManager
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import io.flutter.embedding.android.FlutterActivity
@@ -12,9 +11,9 @@ import io.flutter.plugin.common.MethodChannel
 /**
  * Точка входа Flutter-приложения.
  *
- * Экспериментальная ветка добавляет канал `hash/capsule_test`: кнопка
- * «Тест Капли» запускает [CapsuleTestService] с постоянным уведомлением и
- * запросом системной капли Android 16.
+ * Канал `hash/capsule` связывает настройки Hive с нативной «Капсулой»:
+ * Flutter присылает включённость и автозапуск, а Kotlin сам планирует
+ * будильники границ уроков и обновляет уведомление.
  */
 class MainActivity : FlutterActivity() {
 
@@ -25,9 +24,16 @@ class MainActivity : FlutterActivity() {
             CHANNEL,
         ).setMethodCallHandler { call, result ->
             when (call.method) {
+                "syncCapsule" -> {
+                    val enabled = call.argument<Boolean>("enabled") ?: false
+                    val autoStart = call.argument<Boolean>("autoStart") ?: true
+                    CapsuleCoordinator.sync(this, enabled, autoStart)
+                    result.success(null)
+                }
+
                 "startCapsule" -> startCapsule(result)
                 "stopCapsule" -> {
-                    stopService(Intent(this, CapsuleTestService::class.java))
+                    CapsuleCoordinator.stopNow(this)
                     result.success("stopped")
                 }
 
@@ -49,13 +55,7 @@ class MainActivity : FlutterActivity() {
             return
         }
         try {
-            val intent = Intent(this, CapsuleTestService::class.java)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                startForegroundService(intent)
-            } else {
-                startService(intent)
-            }
-            result.success(if (canPromote()) "promoted" else "legacy")
+            result.success(CapsuleCoordinator.startNow(this))
         } catch (error: Throwable) {
             result.error("capsule_start_failed", error.message, null)
         }
@@ -87,7 +87,7 @@ class MainActivity : FlutterActivity() {
     }
 
     companion object {
-        private const val CHANNEL = "hash/capsule_test"
+        private const val CHANNEL = "hash/capsule"
         private const val REQUEST_POST_NOTIFICATIONS = 7416
     }
 }

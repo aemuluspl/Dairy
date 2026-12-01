@@ -65,7 +65,9 @@ class _InboxScreenState extends State<InboxScreen>
     _controller.ghost = completion?.completion ?? '';
 
     final text = _controller.text.trim();
-    final count = text.isEmpty ? 0 : state.parseText(text).length;
+    final count = text.isEmpty
+        ? 0
+        : state.parseText(text, now: state.nowForDisplay).length;
 
     setState(() => _detectedCount = count);
   }

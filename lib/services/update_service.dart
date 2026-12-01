@@ -29,7 +29,7 @@ class UpdateService {
         Uri.parse(AppInfo.releasesApiUrl),
         headers: const <String, String>{
           'Accept': 'application/vnd.github+json',
-          'User-Agent': 'Hash/${AppInfo.version}',
+          'User-Agent': 'Diary/${AppInfo.version}',
         },
       ).timeout(const Duration(seconds: 8));
       if (response.statusCode != 200) return null;

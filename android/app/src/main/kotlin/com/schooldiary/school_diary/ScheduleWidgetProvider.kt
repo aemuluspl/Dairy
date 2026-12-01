@@ -1,6 +1,5 @@
 package com.schooldiary.school_diary
 
-import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -41,7 +40,7 @@ abstract class BaseScheduleWidgetProvider : AppWidgetProvider() {
             updateSafely(context, appWidgetManager, id)
         }
         notifySafely(context, appWidgetIds)
-        scheduleNextUpdate(context)
+        WidgetRefresh.scheduleNext(context)
     }
 
     override fun onAppWidgetOptionsChanged(
@@ -63,33 +62,37 @@ abstract class BaseScheduleWidgetProvider : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         when (intent.action) {
-            ACTION_REFRESH,
+            WidgetRefresh.ACTION_REFRESH,
             Intent.ACTION_DATE_CHANGED,
             Intent.ACTION_TIME_CHANGED,
             Intent.ACTION_TIMEZONE_CHANGED,
             Intent.ACTION_BOOT_COMPLETED,
             -> {
-                refreshAll(context)
-                scheduleNextUpdate(context)
+                refreshOwn(context)
+                WidgetRefresh.scheduleNext(context)
             }
         }
     }
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
         super.onDeleted(context, appWidgetIds)
-        val manager = AppWidgetManager.getInstance(context)
-        val remaining = manager.getAppWidgetIds(
-            ComponentName(context, javaClass),
-        )
-        if (remaining.isEmpty()) cancelUpdate(context)
+        if (!WidgetRefresh.hasAnyWidget(context)) {
+            WidgetRefresh.cancel(context)
+        }
     }
 
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
-        cancelUpdate(context)
+        if (!WidgetRefresh.hasAnyWidget(context)) {
+            WidgetRefresh.cancel(context)
+        }
     }
 
-    private fun refreshAll(context: Context) {
+    /**
+     * Перерисовать экземпляры именно этого провайдера. Публично в пределах
+     * модуля, чтобы [WidgetRefresh] мог обновить оба вида одним проходом.
+     */
+    fun refreshOwn(context: Context) {
         val manager = AppWidgetManager.getInstance(context)
         val ids = manager.getAppWidgetIds(
             ComponentName(context, javaClass),
@@ -288,9 +291,11 @@ abstract class BaseScheduleWidgetProvider : AppWidgetProvider() {
             views.setTextViewText(R.id.widget_compact_next, labels.endOfDay)
             views.setTextViewText(R.id.widget_compact_next_time, "")
         } else {
+            // Компактная стрелка вместо «Далее · »: названия предметов
+            // не обрезаются на узком виджете 2×2.
             views.setTextViewText(
                 R.id.widget_compact_next,
-                "${labels.next} · ${next.text}",
+                "→ ${next.text}",
             )
             views.setTextViewText(
                 R.id.widget_compact_next_time,
@@ -428,58 +433,6 @@ abstract class BaseScheduleWidgetProvider : AppWidgetProvider() {
         return PendingIntent.getActivity(context, CLICK_REQUEST, launch, flags)
     }
 
-    // ---------------------------------------------------------------------
-    // Обновления по расписанию
-    // ---------------------------------------------------------------------
-
-    private fun scheduleNextUpdate(context: Context) {
-        try {
-            val payload = ScheduleWidgetData.readPayload(context)
-            if (payload == null || payload.simulatedMinutes != null ||
-                payload.simulatedWeekday != null
-            ) {
-                cancelUpdate(context)
-                return
-            }
-            val trigger = ScheduleWidgetData.nextBoundary(payload) ?: return
-            val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-            val pending = refreshIntent(context)
-            manager.cancel(pending)
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                !manager.canScheduleExactAlarms()
-            ) {
-                manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger, pending)
-            } else {
-                manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger, pending)
-            }
-        } catch (_: SecurityException) {
-            // Нет разрешения на точные будильники — виджет обновится при
-            // следующем открытии приложения или по системному времени.
-        } catch (_: Throwable) {
-            // Планирование не должно ломать обновление виджета.
-        }
-    }
-
-    private fun refreshIntent(context: Context): PendingIntent {
-        val intent = Intent(context, javaClass).setAction(ACTION_REFRESH)
-        return PendingIntent.getBroadcast(
-            context,
-            REFRESH_REQUEST,
-            intent,
-            pendingFlags(),
-        )
-    }
-
-    private fun cancelUpdate(context: Context) {
-        try {
-            val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-            manager.cancel(refreshIntent(context))
-        } catch (_: Throwable) {
-            // Нечего отменять.
-        }
-    }
-
     private fun pendingFlags(): Int {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -501,9 +454,6 @@ abstract class BaseScheduleWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
-        private const val ACTION_REFRESH =
-            "com.schooldiary.school_diary.SCHEDULE_WIDGET_REFRESH"
-        private const val REFRESH_REQUEST = 7411
         private const val CLICK_REQUEST = 7412
 
         /** Ниже этой ширины показываем компактную карточку 2×2. */

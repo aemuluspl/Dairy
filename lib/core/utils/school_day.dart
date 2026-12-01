@@ -1,14 +1,19 @@
 import '../../data/models/lesson.dart';
 
-/// Пометки «Сегодня» / «Завтра» для экрана расписания.
+/// Пометки «Сегодня» / «Завтра» и активный день для экрана расписания.
 class DayMarks {
-  const DayMarks({this.today, this.tomorrow});
+  const DayMarks({this.today, this.tomorrow, this.active});
 
   /// День, который сейчас идёт (пока не закончился последний урок).
   final int? today;
 
   /// Следующий учебный день, если он наступает буквально завтра.
   final int? tomorrow;
+
+  /// День, карточка которого должна быть раскрыта и подсвечена.
+  /// До конца уроков это сегодня, после последнего урока — следующий
+  /// учебный день (даже если он не наступает буквально завтра).
+  final int? active;
 }
 
 /// Состояние «прямо сейчас» для верхней плашки расписания.
@@ -91,7 +96,11 @@ DayMarks resolveDayMarks(
   final tomorrowDate = DateTime(now.year, now.month, now.day + 1);
   final tomorrow = !todayOpen && tomorrowDate.weekday == next ? next : null;
 
-  return DayMarks(today: today, tomorrow: tomorrow);
+  // Активный день: пока уроки не закончились — сегодня, иначе ближайший
+  // учебный день. Это не обязательно «завтра»: в пятницу вечером — понедельник.
+  final active = today ?? next;
+
+  return DayMarks(today: today, tomorrow: tomorrow, active: active);
 }
 
 LiveStatus resolveLiveStatus(

@@ -227,6 +227,9 @@ class Strings {
   String get settingsWidget => _t('Настройки виджета', 'Widget settings');
   String get settingsWidgetSubtitle =>
       _t('Вид домашнего экрана', 'Home screen look');
+  String get settingsCapsule => _t('Капсула', 'Capsule');
+  String get settingsCapsuleSubtitle =>
+      _t('Live Alerts: урок и перемена', 'Live Alerts: lesson and break');
   String get settingsUpdate => _t('Обновление', 'Update');
   String settingsUpdateSubtitle(String version) =>
       _t('Версия $version', 'Version $version');
@@ -252,21 +255,28 @@ class Strings {
   String get widgetSimulationTitle =>
       _t('Симуляция времени', 'Time simulation');
   String get widgetSimulationHint => _t(
-        'Виджет возьмёт это время вместо системного',
-        'The widget uses this time instead of the system clock',
+        'Приложение, виджет и Капсула используют это время',
+        'The app, widget and Capsule use this time',
       );
   String get widgetSimulationOff => _t('Системное время', 'System time');
   String get widgetSimulationReset => _t('Сбросить', 'Reset');
   String get widgetWeekdayTitle => _t('Симуляция дня', 'Day simulation');
   String get widgetWeekdayHint => _t(
-        'Виджет и расписание откроют выбранный день',
-        'The widget and schedule will open the selected day',
+        'Приложение, виджет и Капсула откроют выбранный день',
+        'The app, widget and Capsule use the selected day',
       );
   String get widgetWeekdaySystem => _t('Системный день', 'System day');
   String get widgetCompactStyleTitle =>
       _t('Стиль компактного виджета', 'Compact widget style');
   String get widgetCompactStyleCard => _t('Карточка', 'Card');
   String get widgetCompactStyleWheel => _t('Барабан', 'Wheel');
+  String get widgetBackgroundTitle => _t('Фон виджета', 'Widget background');
+  String get widgetBackgroundOpaque => _t('Непрозрачный', 'Opaque');
+  String get widgetBackgroundTranslucent => _t('Полупрозрачный', 'Translucent');
+  String get widgetBackgroundHint => _t(
+        'Обои мягко просвечивают сквозь виджет',
+        'Wallpaper shows softly through the widget',
+      );
   String get appearance => _t('ОФОРМЛЕНИЕ', 'APPEARANCE');
   String get themeLight => _t('Светлая', 'Light');
   String get themeDark => _t('Тёмная', 'Dark');
@@ -378,7 +388,7 @@ class Strings {
   String get clearLogQuestion =>
       _t('Удалить все записи журнала?', 'Delete all log entries?');
   String get back => _t('Назад', 'Back');
-  String footerTitle(String version) => 'Hash · $version';
+  String footerTitle(String version) => 'Diary · $version';
 
   // ---------------------------------------------------------------------------
   // Склонения и даты
@@ -399,35 +409,50 @@ class Strings {
   String tasksCount(int count) => '$count ${tasksWord(count)}';
 
   // ---------------------------------------------------------------------------
-  // Эксперимент «Капля» (ветка feature/capsule-test)
+  // «Капсула» (Live Alerts)
   // ---------------------------------------------------------------------------
 
-  String get experimentSection => _t('ЭКСПЕРИМЕНТ', 'EXPERIMENT');
-  String get capsuleTestButton => _t('Тест Капли', 'Capsule test');
-  String get capsuleTestStop => _t('Остановить', 'Stop');
-  String get capsuleTestSubtitle => _t(
-        'Постоянное уведомление Android 16 · Live Updates',
-        'Android 16 ongoing notification · Live Updates',
+  String get capsuleEnabledTitle => _t('Включить Капсулу', 'Enable Capsule');
+  String get capsuleEnabledHint => _t(
+        'Текущий урок или перемена в статус-баре',
+        'Current lesson or break in the status bar',
       );
+  String get capsuleAutoStartTitle =>
+      _t('Автозапуск в учебные дни', 'Auto-start on school days');
+  String get capsuleAutoStartHint => _t(
+        'Начинать с первым звонком и останавливать после последнего',
+        'Start with the first bell and stop after the last one',
+      );
+  String get capsuleManualTitle => _t('Проверка', 'Test');
+  String get capsuleManualHint => _t(
+        'Запустить или остановить уведомление вручную',
+        'Start or stop the notification manually',
+      );
+  String get capsuleStart => _t('Запустить', 'Start');
+  String get capsuleStop => _t('Остановить', 'Stop');
   String get capsuleStartedPromoted => _t(
-        'Капля запрошена: система покажет уведомление с таймером.',
-        'Capsule requested: the timer notification is now promoted.',
+        'Капсула запущена: система покажет уведомление с таймером.',
+        'Capsule started: the timer notification is now promoted.',
       );
   String get capsuleStartedLegacy => _t(
-        'Уведомление с таймером запущено. Капля появится на Android 16.',
+        'Уведомление с таймером запущено. Капсула появится на Android 16.',
         'Timer notification started. The capsule appears on Android 16.',
       );
   String get capsulePermission => _t(
-        'Разрешите уведомления и нажмите «Тест Капли» ещё раз.',
-        'Allow notifications and tap “Capsule test” again.',
+        'Разрешите уведомления и запустите Капсулу ещё раз.',
+        'Allow notifications and start the Capsule again.',
       );
   String get capsuleStopped => _t(
-        'Тестовое уведомление остановлено.',
-        'Test notification stopped.',
+        'Уведомление Капсулы остановлено.',
+        'Capsule notification stopped.',
       );
   String get capsuleUnavailable => _t(
-        'Эксперимент доступен только в Android-сборке.',
-        'The experiment is available in the Android build only.',
+        'Капсула доступна только в Android-сборке.',
+        'The Capsule is available in the Android build only.',
+      );
+  String get capsuleOutsideSchool => _t(
+        'Сейчас нет урока или перемены — включите симуляцию времени.',
+        'No lesson or break right now — turn on time simulation.',
       );
 
   String lessonsCount(int count) => '$count ${lessonsWord(count)}';

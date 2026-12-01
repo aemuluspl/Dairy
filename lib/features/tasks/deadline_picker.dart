@@ -9,8 +9,9 @@ Future<DateTime?> pickHomeworkDeadline(
   BuildContext context,
   DateTime current,
 ) async {
-  final strings = context.read<AppState>().strings;
-  final now = DateTime.now();
+  final appState = context.read<AppState>();
+  final strings = appState.strings;
+  final now = appState.nowForDisplay;
   final firstDate = DateTime(now.year - 1, now.month, now.day);
   final initial = current.isBefore(firstDate) ? now : current;
 

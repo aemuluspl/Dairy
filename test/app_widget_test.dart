@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -6,12 +7,14 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:provider/provider.dart';
 import 'package:school_diary/app.dart';
 import 'package:school_diary/core/i18n/app_strings.dart';
+import 'package:school_diary/core/utils/school_day.dart';
 import 'package:school_diary/data/models/lesson.dart';
 import 'package:school_diary/data/repositories/backup_repository.dart';
 import 'package:school_diary/data/repositories/schedule_repository.dart';
 import 'package:school_diary/data/repositories/settings_repository.dart';
 import 'package:school_diary/data/repositories/task_repository.dart';
 import 'package:school_diary/features/schedule/schedule_screen.dart';
+import 'package:school_diary/features/settings/settings_common.dart';
 import 'package:school_diary/features/settings/settings_screen.dart';
 import 'package:school_diary/features/tasks/task_card.dart';
 import 'package:school_diary/features/tasks/task_detail_screen.dart';
@@ -225,14 +228,22 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('ОФОРМЛЕНИЕ'), findsOneWidget);
     expect(find.text('ШКОЛА'), findsOneWidget);
-    expect(find.text('Данные приложения'), findsOneWidget);
     expect(find.text('Settings'), findsOneWidget);
+
+    // «Данные приложения» ниже: прокручиваем корень настроек.
+    final dataCard = find.text('Данные приложения');
+    for (var attempt = 0; attempt < 6; attempt++) {
+      if (dataCard.evaluate().isNotEmpty) break;
+      await tester.drag(find.byType(SettingsScreen), const Offset(0, -220));
+      await tester.pumpAndSettle();
+    }
+    expect(dataCard, findsOneWidget);
 
     await tester.pump(const Duration(seconds: 3));
     await tester.pumpAndSettle();
   });
 
-  testWidgets('динамические цвета Material You сохраняются в настройках', (
+  testWidgets('Material You и фон виджета живут в настройках виджета', (
     WidgetTester tester,
   ) async {
     tester.view.physicalSize = const Size(1290, 2790);
@@ -254,23 +265,48 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Оформление'));
+
+    final widgetCard = find.text('Настройки виджета');
+    for (var attempt = 0; attempt < 4; attempt++) {
+      if (widgetCard.evaluate().isNotEmpty) break;
+      await tester.drag(find.byType(SettingsScreen), const Offset(0, -220));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(widgetCard);
     await tester.pumpAndSettle();
 
-    expect(find.text('Динамические цвета (Material You)'), findsOneWidget);
+    final dynamicRow = find.widgetWithText(
+      SettingsSwitchRow,
+      'Динамические цвета (Material You)',
+    );
+    expect(dynamicRow, findsOneWidget);
     expect(state.dynamicColors, isFalse);
 
-    await tester.tap(find.byType(Switch));
+    await tester.tap(
+      find.descendant(of: dynamicRow, matching: find.byType(Switch)),
+    );
     await tester.pumpAndSettle();
 
     expect(state.dynamicColors, isTrue);
     expect(state.settingsRepository.loadDynamicColors(), isTrue);
 
-    await tester.tap(find.byType(Switch));
+    await tester.tap(
+      find.descendant(of: dynamicRow, matching: find.byType(Switch)),
+    );
     await tester.pumpAndSettle();
 
     expect(state.dynamicColors, isFalse);
     expect(state.settingsRepository.loadDynamicColors(), isFalse);
+
+    // Полупрозрачный фон включён по умолчанию, переключается на непрозрачный.
+    expect(find.text('Полупрозрачный'), findsOneWidget);
+    expect(state.widgetTranslucent, isTrue);
+    await tester.tap(find.text('Фон виджета'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Непрозрачный'));
+    await tester.pumpAndSettle();
+    expect(state.widgetTranslucent, isFalse);
+    expect(state.settingsRepository.loadWidgetTranslucent(), isFalse);
 
     await tester.pump(const Duration(seconds: 3));
     await tester.pumpAndSettle();
@@ -478,6 +514,46 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('глобальная симуляция времени управляет активным днём', (
+    WidgetTester tester,
+  ) async {
+    // Hive и плагин виджета пишут настоящими Future — выполняем настройки
+    // вне фейкового времени testWidgets.
+    // Сеттеры меняют состояние синхронно, а запись Hive продолжается в фоне.
+    // Не ждём её: в общем прогоне предыдущие UI-тесты могут держать lock
+    // Hive, и ожидание внутри runAsync приводит к взаимной блокировке.
+    unawaited(state.setWidgetSimulatedWeekday(DateTime.monday));
+    unawaited(state.setWidgetSimulatedTime('23:00'));
+    await tester.pump();
+
+    expect(state.nowForDisplay.weekday, DateTime.monday);
+    expect(state.nowForDisplay.hour, 23);
+    expect(state.nowForDisplay.minute, 0);
+
+    final marks = resolveDayMarks(
+      state.nowForDisplay,
+      state.schedule,
+      saturdayOff: state.saturdayOff,
+    );
+    expect(marks.today, isNull);
+    expect(marks.active, DateTime.tuesday);
+
+    // Время внутри урока: тот же единый источник, что и у виджета.
+    unawaited(state.setWidgetSimulatedTime('08:10'));
+    await tester.pump();
+    final live = resolveLiveStatus(
+      state.nowForDisplay,
+      state.schedule,
+      saturdayOff: state.saturdayOff,
+    );
+    expect(live.kind, LiveStatusKind.inLesson);
+    expect(live.lesson?.subject, 'Алгебра');
+
+    unawaited(state.setWidgetSimulatedTime(null));
+    unawaited(state.setWidgetSimulatedWeekday(null));
+    await tester.pump();
+  });
+
   testWidgets('сброс расписания очищает уроки, звонки и алиасы', (
     WidgetTester tester,
   ) async {
@@ -503,7 +579,13 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Данные приложения'));
+    final dataCard = find.text('Данные приложения');
+    for (var attempt = 0; attempt < 6; attempt++) {
+      if (dataCard.evaluate().isNotEmpty) break;
+      await tester.drag(find.byType(SettingsScreen), const Offset(0, -220));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(dataCard);
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Сбросить расписание'));
