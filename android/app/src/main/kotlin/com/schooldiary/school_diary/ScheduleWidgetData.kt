@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.os.Build
 import android.appwidget.AppWidgetManager
 import android.util.SizeF
+import androidx.core.graphics.ColorUtils
 import org.json.JSONObject
 import java.util.Calendar
 
@@ -97,6 +98,15 @@ object ScheduleWidgetData {
         val nextRow: Int,
         val breakRow: Int,
         val dark: Boolean,
+        /**
+         * ARGB для тонировки круглого фона виджета (Material You).
+         * `null` — использовать [background] как есть, без тонировки.
+         */
+        val backgroundTint: Int? = null,
+        /** ARGB мягкой заливки текущего урока; `null` — drawable [currentRow]. */
+        val currentRowTint: Int? = null,
+        /** ARGB мягкого бейджа «СЛЕД»; `null` — drawable [badgeBackground]. */
+        val badgeTint: Int? = null,
     ) {
         fun rowBackground(style: RowStyle): Int = when (style) {
             RowStyle.CURRENT -> currentRow
@@ -550,16 +560,22 @@ object ScheduleWidgetData {
                 else android.R.color.system_neutral1_900,
                 if (dark) DARK_TEXT else LIGHT_TEXT,
             )
+            val container = systemColor(
+                context,
+                if (dark) android.R.color.system_neutral2_800
+                else android.R.color.system_neutral2_50,
+                if (dark) DARK_BACKGROUND else LIGHT_BACKGROUND,
+            )
             return Palette(
                 primary = primary,
                 muted = muted,
                 onAccent = onAccent,
                 accent = accent,
                 background = when {
-                    snapshot.translucent && dark ->
-                        R.drawable.widget_background_dynamic_dark_translucent
-                    snapshot.translucent ->
-                        R.drawable.widget_background_dynamic_light_translucent
+                    // Полупрозрачность задаётся не альфой в drawable (её
+                    // теряет RemoteViews), а программной тонировкой
+                    // круглого фона: 0xB3 ≈ 70% непрозрачности.
+                    snapshot.translucent -> R.drawable.widget_background_tintable
                     dark -> R.drawable.widget_background_dynamic_dark
                     else -> R.drawable.widget_background_dynamic_light
                 },
@@ -584,6 +600,16 @@ object ScheduleWidgetData {
                     R.drawable.widget_row_break_light
                 },
                 dark = dark,
+                backgroundTint = if (snapshot.translucent) {
+                    ColorUtils.setAlphaComponent(container, 0xB3)
+                } else {
+                    null
+                },
+                // Сплошную заливку акцентом заменяем на ~18% (46/255):
+                // текст остаётся контрастным, а яркой остаётся только
+                // вертикальная полоска слева.
+                currentRowTint = ColorUtils.setAlphaComponent(accent, 46),
+                badgeTint = ColorUtils.setAlphaComponent(accent, 46),
             )
         }
 
@@ -773,6 +799,8 @@ object ScheduleWidgetData {
     private val LIGHT_MUTED = Color.parseColor("#71717A")
     private val DARK_TEXT = Color.parseColor("#FAFAFA")
     private val DARK_MUTED = Color.parseColor("#A1A1AA")
+    private val LIGHT_BACKGROUND = Color.parseColor("#FFFFFF")
+    private val DARK_BACKGROUND = Color.parseColor("#18181B")
 
     private val DAYS_RU = arrayOf(
         "Понедельник",

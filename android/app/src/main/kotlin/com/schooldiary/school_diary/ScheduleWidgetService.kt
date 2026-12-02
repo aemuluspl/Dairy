@@ -3,6 +3,8 @@ package com.schooldiary.school_diary
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.os.Build
 import android.view.View
 import android.widget.RemoteViews
 import android.widget.RemoteViewsService
@@ -104,11 +106,31 @@ class ScheduleWidgetFactory(
     }
 
     private fun bind(views: RemoteViews, row: ScheduleWidgetData.Row) {
-        views.setInt(
-            R.id.widget_item_root,
-            "setBackgroundResource",
-            palette.rowBackground(row.style),
-        )
+        // Material You: вместо сплошной акцентной заливки — ~18% акцента.
+        // Альфа задаётся программно и тонирует круглый drawable: alpha
+        // внутри layer-list RemoteViews на устройстве не применяется.
+        val rowTint = palette.currentRowTint
+        if (row.style == ScheduleWidgetData.RowStyle.CURRENT &&
+            rowTint != null &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+        ) {
+            views.setInt(
+                R.id.widget_item_root,
+                "setBackgroundResource",
+                R.drawable.widget_row_tintable,
+            )
+            views.setColorStateList(
+                R.id.widget_item_root,
+                "setBackgroundTintList",
+                ColorStateList.valueOf(rowTint),
+            )
+        } else {
+            views.setInt(
+                R.id.widget_item_root,
+                "setBackgroundResource",
+                palette.rowBackground(row.style),
+            )
+        }
 
         val isBreak = row.style == ScheduleWidgetData.RowStyle.BREAK
         val number = row.number
@@ -154,11 +176,25 @@ class ScheduleWidgetFactory(
             views.setViewVisibility(R.id.widget_item_badge, View.VISIBLE)
             views.setTextViewText(R.id.widget_item_badge, badge)
             views.setTextColor(R.id.widget_item_badge, palette.onAccent)
-            views.setInt(
-                R.id.widget_item_badge,
-                "setBackgroundResource",
-                palette.badgeBackground,
-            )
+            val badgeTint = palette.badgeTint
+            if (badgeTint != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                views.setInt(
+                    R.id.widget_item_badge,
+                    "setBackgroundResource",
+                    R.drawable.widget_badge_tintable,
+                )
+                views.setColorStateList(
+                    R.id.widget_item_badge,
+                    "setBackgroundTintList",
+                    ColorStateList.valueOf(badgeTint),
+                )
+            } else {
+                views.setInt(
+                    R.id.widget_item_badge,
+                    "setBackgroundResource",
+                    palette.badgeBackground,
+                )
+            }
         } else {
             views.setViewVisibility(R.id.widget_item_badge, View.GONE)
         }

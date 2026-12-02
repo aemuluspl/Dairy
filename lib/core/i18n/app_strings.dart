@@ -151,6 +151,12 @@ class Strings {
       _t('Завтра: ${lessonsCount(count)}', 'Tomorrow: ${lessonsCount(count)}');
   String statusNextDay(String day) => _t('Дальше: $day', 'Next: $day');
   String get editSchedule => _t('Изменить расписание', 'Edit schedule');
+  String get homeworkDigestTooltip =>
+      _t('Сводка ДЗ за сегодня', 'Today’s homework summary');
+  String get homeworkDigestCopied =>
+      _t('Скопировано в буфер', 'Copied to clipboard');
+  String get homeworkDigestEmpty =>
+      _t('За сегодня ДЗ не добавлялось', 'No homework added today');
   String get editTitle => _t('Редактировать', 'Edit');
   String get editLesson => _t('Изменить урок', 'Edit lesson');
   String get done => _t('Готово', 'Done');

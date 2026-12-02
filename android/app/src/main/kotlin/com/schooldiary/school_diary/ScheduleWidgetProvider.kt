@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.net.Uri
 import android.os.Build
 import android.view.View
@@ -171,11 +172,7 @@ abstract class BaseScheduleWidgetProvider : AppWidgetProvider() {
         widgetId: Int,
     ): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.schedule_widget)
-        views.setInt(
-            R.id.widget_root,
-            "setBackgroundResource",
-            palette.background,
-        )
+        applyBackground(views, R.id.widget_root, palette)
         views.setTextViewText(R.id.widget_day, snapshot.title)
         views.setTextColor(R.id.widget_day, palette.primary)
         views.setTextViewText(R.id.widget_note, "")
@@ -240,11 +237,7 @@ abstract class BaseScheduleWidgetProvider : AppWidgetProvider() {
             context.packageName,
             R.layout.schedule_widget_compact_card,
         )
-        views.setInt(
-            R.id.widget_compact_root,
-            "setBackgroundResource",
-            palette.background,
-        )
+        applyBackground(views, R.id.widget_compact_root, palette)
         views.setTextViewText(R.id.widget_compact_day, snapshot.compactTitle)
         views.setTextColor(R.id.widget_compact_day, palette.muted)
 
@@ -319,11 +312,7 @@ abstract class BaseScheduleWidgetProvider : AppWidgetProvider() {
             context.packageName,
             R.layout.schedule_widget_compact_wheel,
         )
-        views.setInt(
-            R.id.widget_compact_root,
-            "setBackgroundResource",
-            palette.background,
-        )
+        applyBackground(views, R.id.widget_compact_root, palette)
         // Верхняя строка: предыдущий урок, а если его нет — заголовок дня.
         views.setTextViewText(
             R.id.widget_compact_prev,
@@ -389,11 +378,7 @@ abstract class BaseScheduleWidgetProvider : AppWidgetProvider() {
                     rows = emptyList(),
                 ),
             )
-            views.setInt(
-                R.id.widget_root,
-                "setBackgroundResource",
-                palette.background,
-            )
+            applyBackground(views, R.id.widget_root, palette)
             views.setTextViewText(
                 R.id.widget_day,
                 context.getString(R.string.widget_title),
@@ -411,6 +396,30 @@ abstract class BaseScheduleWidgetProvider : AppWidgetProvider() {
             views
         } catch (_: Throwable) {
             null
+        }
+    }
+
+    /**
+     * Круглый фон виджета. Для Material You полупрозрачность задаётся
+     * программной тонировкой (0xB3 ≈ 70%), потому что `android:alpha`
+     * внутри layer-list RemoteViews на устройстве игнорируется.
+     */
+    private fun applyBackground(
+        views: RemoteViews,
+        rootId: Int,
+        palette: ScheduleWidgetData.Palette,
+    ) {
+        views.setInt(rootId, "setBackgroundResource", palette.background)
+        val tint = palette.backgroundTint ?: return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        try {
+            views.setColorStateList(
+                rootId,
+                "setBackgroundTintList",
+                ColorStateList.valueOf(tint),
+            )
+        } catch (_: Throwable) {
+            // Если лаунчер не умеет тонировку, остаётся базовый drawable.
         }
     }
 

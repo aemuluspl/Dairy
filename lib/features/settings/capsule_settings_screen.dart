@@ -76,24 +76,23 @@ class _CapsuleSettingsScreenState extends State<CapsuleSettingsScreen> {
         children: <Widget>[
           SettingsCard(
             padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
-            child: Column(
-              children: <Widget>[
-                SettingsSwitchRow(
-                  icon: Icons.bubble_chart_rounded,
-                  title: strings.capsuleEnabledTitle,
-                  subtitle: strings.capsuleEnabledHint,
-                  value: state.capsuleEnabled,
-                  onChanged: state.setCapsuleEnabled,
-                ),
-                Divider(height: 16, color: palette.border),
-                SettingsSwitchRow(
-                  icon: Icons.autorenew_rounded,
-                  title: strings.capsuleAutoStartTitle,
-                  subtitle: strings.capsuleAutoStartHint,
-                  value: state.capsuleAutoStart,
-                  onChanged: state.setCapsuleAutoStart,
-                ),
-              ],
+            child: SettingsSwitchRow(
+              icon: Icons.bubble_chart_rounded,
+              title: strings.capsuleEnabledTitle,
+              subtitle: strings.capsuleEnabledHint,
+              value: state.capsuleEnabled,
+              onChanged: state.setCapsuleEnabled,
+            ),
+          ),
+          const SizedBox(height: 10),
+          SettingsCard(
+            padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
+            child: SettingsSwitchRow(
+              icon: Icons.autorenew_rounded,
+              title: strings.capsuleAutoStartTitle,
+              subtitle: strings.capsuleAutoStartHint,
+              value: state.capsuleAutoStart,
+              onChanged: state.setCapsuleAutoStart,
             ),
           ),
           const SizedBox(height: 10),

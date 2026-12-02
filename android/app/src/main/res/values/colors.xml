@@ -6,6 +6,9 @@
     <!-- Палитра нативного виджета расписания. -->
     <color name="widget_background_light">#FFFFFF</color>
     <color name="widget_background_dark">#18181B</color>
+    <!-- Полупрозрачный режим: ~70% непрозрачности (0xB3). -->
+    <color name="widget_background_light_translucent">#B3FFFFFF</color>
+    <color name="widget_background_dark_translucent">#B318181B</color>
     <color name="widget_border_light">#EDEDF0</color>
     <color name="widget_border_dark">#27272A</color>
     <color name="widget_text_primary">#18181B</color>

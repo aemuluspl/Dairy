@@ -6,7 +6,7 @@ class AppInfo {
   const AppInfo._();
 
   static const String displayName = 'Diary';
-  static const String version = '1.3.0';
+  static const String version = '1.4.0';
   static const String repoOwner = 'aemuluspl';
   static const String repoName = 'Dairy';
 

@@ -1,11 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/i18n/app_strings.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/utils/date_text.dart';
+import '../../core/utils/homework_digest.dart';
 import '../../core/utils/school_day.dart';
 import '../../core/utils/max_width_box.dart';
 import '../../data/models/lesson.dart';
@@ -23,6 +25,47 @@ class ScheduleScreen extends StatelessWidget {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => const ScheduleEditScreen(),
+      ),
+    );
+  }
+
+  Future<void> _copyTodayDigest(BuildContext context) async {
+    final state = context.read<AppState>();
+    final strings = state.strings;
+    final text = HomeworkDigest.build(
+      tasks: state.tasks,
+      now: state.nowForDisplay,
+      english: strings.isEnglish,
+      noDescription: strings.noDescription,
+    );
+    final messenger = ScaffoldMessenger.of(context);
+    if (text == null) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text(strings.homeworkDigestEmpty)),
+        );
+      return;
+    }
+
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!context.mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(strings.homeworkDigestCopied),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 360),
+          child: SingleChildScrollView(
+            child: SelectableText(text),
+          ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text(strings.close),
+          ),
+        ],
       ),
     );
   }
@@ -83,10 +126,21 @@ class ScheduleScreen extends StatelessWidget {
             children: <Widget>[
               TopBar(
                 title: strings.scheduleTitle,
-                trailing: RoundIconButton(
-                  icon: Icons.edit_rounded,
-                  tooltip: strings.editSchedule,
-                  onTap: () => _openEditor(context),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    RoundIconButton(
+                      icon: Icons.copy_all_rounded,
+                      tooltip: strings.homeworkDigestTooltip,
+                      onTap: () => _copyTodayDigest(context),
+                    ),
+                    const SizedBox(width: 8),
+                    RoundIconButton(
+                      icon: Icons.edit_rounded,
+                      tooltip: strings.editSchedule,
+                      onTap: () => _openEditor(context),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(height: 10),

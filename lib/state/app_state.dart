@@ -244,6 +244,9 @@ class AppState extends ChangeNotifier {
             subject: item.subject,
             description: item.description,
             deadline: item.deadline,
+            // Симуляция дня/времени должна попадать и в дату создания:
+            // сводка «за сегодня» фильтрует задачи по createdAt.
+            createdAt: nowForDisplay,
             metadata: <String, dynamic>{'rawTag': item.rawTag},
           ),
         )
