@@ -73,7 +73,7 @@ class ScheduleWidgetFactory(
         palette = ScheduleWidgetData.palette(context, snapshot)
     }
 
-    override fun getCount(): Int = snapshot.rows.size
+    override fun getCount(): Int = snapshot.fullRows.size
 
     /**
      * Каждая строка собирается внутри try/catch: любая ошибка маппинга
@@ -82,7 +82,7 @@ class ScheduleWidgetFactory(
      */
     override fun getViewAt(position: Int): RemoteViews {
         return try {
-            val rows = snapshot.rows
+            val rows = snapshot.fullRows
             if (position !in rows.indices) return errorViews()
 
             val views = RemoteViews(context.packageName, R.layout.schedule_widget_item)

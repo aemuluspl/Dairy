@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/theme/app_palette.dart';
 import '../../core/utils/date_text.dart';
+import '../../core/utils/homework_digest.dart';
 import '../../core/utils/max_width_box.dart';
 import '../../data/models/task.dart';
 import '../../state/app_state.dart';
@@ -99,6 +101,46 @@ class _TasksScreenState extends State<TasksScreen> {
     );
   }
 
+  Future<void> _copyTodayDigest() async {
+    final state = context.read<AppState>();
+    final strings = state.strings;
+    final text = HomeworkDigest.build(
+      tasks: state.tasks,
+      now: state.nowForDisplay,
+      english: strings.isEnglish,
+      noDescription: strings.noDescription,
+    );
+    if (text == null) {
+      showAppSnackBar(
+        context,
+        strings.homeworkDigestEmpty,
+        icon: Icons.event_busy_rounded,
+      );
+      return;
+    }
+
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(strings.homeworkDigestCopied),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 360),
+          child: SingleChildScrollView(
+            child: SelectableText(text),
+          ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text(strings.close),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
@@ -146,9 +188,20 @@ class _TasksScreenState extends State<TasksScreen> {
             children: <Widget>[
               TopBar(
                 title: strings.tasksTitle,
-                trailing: _CountBadge(
-                  count: active.length,
-                  tooltip: strings.activeTooltip(active.length),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    RoundIconButton(
+                      icon: Icons.ios_share_rounded,
+                      tooltip: strings.homeworkDigestTooltip,
+                      onTap: _copyTodayDigest,
+                    ),
+                    const SizedBox(width: 8),
+                    _CountBadge(
+                      count: active.length,
+                      tooltip: strings.activeTooltip(active.length),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(height: 10),

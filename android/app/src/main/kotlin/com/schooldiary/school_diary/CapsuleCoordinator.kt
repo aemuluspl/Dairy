@@ -28,6 +28,10 @@ object CapsuleCoordinator {
 
     const val ACTION_TICK = "com.schooldiary.school_diary.CAPSULE_TICK"
     private const val REQUEST_CODE = 7421
+    private const val SHOW_REQUEST = 7422
+
+    /** Длительность демонстрационной Капсулы для кнопки «Проверка». */
+    private const val DEMO_DURATION_MS = 10L * 60L * 1_000L
 
     data class Plan(
         val shouldRun: Boolean,
@@ -94,15 +98,54 @@ object CapsuleCoordinator {
         }
     }
 
-    /** Ручной старт: только когда сейчас действительно урок или перемена. */
+    /**
+     * Ручная проверка: всегда запускает демонстрационную Капсулу с
+     * обратным отсчётом на 10 минут. Расписание и текущее время не важны,
+     * поэтому кнопка работает и на каникулах, и вечером.
+     */
     fun startNow(context: Context): String? {
-        val plan = plan(context) ?: return "outsideSchool"
-        if (!plan.shouldRun) return "outsideSchool"
-        return if (startService(context)) {
-            if (canPromote(context)) "promoted" else "legacy"
-        } else {
-            "unavailable"
+        val started = try {
+            val intent = Intent(context, CapsuleService::class.java)
+                .setAction(CapsuleService.ACTION_DEMO)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(intent)
+            } else {
+                context.startService(intent)
+            }
+            true
+        } catch (_: Throwable) {
+            false
         }
+        if (!started) return "unavailable"
+        return if (canPromote(context)) "promoted" else "legacy"
+    }
+
+    /** Демо-план: не зависит от расписания, таймер — ровно 10 минут. */
+    fun demoPlan(context: Context): Plan {
+        val english = ScheduleWidgetData.readPayload(context)?.english ?: false
+        val target = System.currentTimeMillis() + DEMO_DURATION_MS
+        val targetText = timeText(target)
+        val title = if (english) "Capsule test" else "Капсула · проверка"
+        val content = if (english) "Until $targetText" else "До $targetText"
+        val subText = if (english) "Demo · 10 minutes" else "Демо · 10 минут"
+        return Plan(
+            shouldRun = true,
+            isLesson = true,
+            simulated = false,
+            title = title,
+            content = content,
+            subText = subText,
+            bigText = "$title\n$content\n$subText",
+            nearBell = targetText,
+            targetMillis = target,
+            nextBoundaryMillis = null,
+        )
+    }
+
+    /** Разбудить сервис в конце демо: он либо вернётся к реальному
+     * расписанию, либо остановится и уберёт уведомление. */
+    fun scheduleDemoStop(context: Context, trigger: Long) {
+        setExactAlarm(context, trigger)
     }
 
     fun stopNow(context: Context) {
@@ -414,7 +457,21 @@ object CapsuleCoordinator {
 
             val exactAllowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
                 manager.canScheduleExactAlarms()
+            // AlarmClock — самый надёжный тип на Realme UI: он будит
+            // устройство даже в Doze и не даёт Chronometer уйти в минус.
             if (exactAllowed) {
+                try {
+                    manager.setAlarmClock(
+                        AlarmManager.AlarmClockInfo(
+                            trigger,
+                            alarmClockShowIntent(context),
+                        ),
+                        pending,
+                    )
+                    return
+                } catch (_: SecurityException) {
+                    // Разрешение могли отозвать между проверкой и вызовом.
+                }
                 try {
                     manager.setExactAndAllowWhileIdle(
                         AlarmManager.RTC_WAKEUP,
@@ -423,7 +480,7 @@ object CapsuleCoordinator {
                     )
                     return
                 } catch (_: SecurityException) {
-                    // Разрешение могли отозвать между проверкой и вызовом.
+                    // Переходим к неточному будильнику.
                 }
             }
             manager.setAndAllowWhileIdle(
@@ -434,6 +491,26 @@ object CapsuleCoordinator {
         } catch (_: Throwable) {
             // Будильник не критичен: состояние обновится при открытии app.
         }
+    }
+
+    private fun alarmClockShowIntent(context: Context): PendingIntent {
+        val launch = context.packageManager.getLaunchIntentForPackage(
+            context.packageName,
+        ) ?: Intent(context, MainActivity::class.java)
+        launch.addFlags(
+            Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP,
+        )
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        } else {
+            PendingIntent.FLAG_UPDATE_CURRENT
+        }
+        return PendingIntent.getActivity(
+            context,
+            SHOW_REQUEST,
+            launch,
+            flags,
+        )
     }
 
     private fun tickIntent(context: Context): PendingIntent {

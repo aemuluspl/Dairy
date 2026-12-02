@@ -181,7 +181,7 @@ abstract class BaseScheduleWidgetProvider : AppWidgetProvider() {
         views.setTextViewText(R.id.widget_empty, snapshot.emptyText)
         views.setTextColor(R.id.widget_empty, palette.muted)
 
-        val hasRows = snapshot.rows.isNotEmpty()
+        val hasRows = snapshot.fullRows.isNotEmpty()
         views.setViewVisibility(
             R.id.widget_list,
             if (hasRows) View.VISIBLE else View.GONE,
@@ -204,6 +204,18 @@ abstract class BaseScheduleWidgetProvider : AppWidgetProvider() {
                 R.id.widget_list,
                 launchIntent(context, templateFlags()),
             )
+            // Текущий или ближайший следующий урок — на верхней видимой
+            // строке; прошедшие остаются выше и доступны скроллом.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                try {
+                    views.setScrollPosition(
+                        R.id.widget_list,
+                        snapshot.activeIndex,
+                    )
+                } catch (_: Throwable) {
+                    // Лаунчер не поддерживает позиционирование списка.
+                }
+            }
         }
 
         attachClick(context, views, R.id.widget_root)
@@ -400,9 +412,10 @@ abstract class BaseScheduleWidgetProvider : AppWidgetProvider() {
     }
 
     /**
-     * Круглый фон виджета. Для Material You полупрозрачность задаётся
-     * программной тонировкой (0xB3 ≈ 70%), потому что `android:alpha`
-     * внутри layer-list RemoteViews на устройстве игнорируется.
+     * Круглый фон виджета. Полупрозрачность и «Непрозрачный» задаются
+     * программной тонировкой: `android:alpha` внутри layer-list RemoteViews
+     * на устройстве игнорируется. Тинт выставляется всегда (в том числе
+     * `null`), иначе после смены режима на view остаётся старая альфа.
      */
     private fun applyBackground(
         views: RemoteViews,
@@ -410,13 +423,12 @@ abstract class BaseScheduleWidgetProvider : AppWidgetProvider() {
         palette: ScheduleWidgetData.Palette,
     ) {
         views.setInt(rootId, "setBackgroundResource", palette.background)
-        val tint = palette.backgroundTint ?: return
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
         try {
             views.setColorStateList(
                 rootId,
                 "setBackgroundTintList",
-                ColorStateList.valueOf(tint),
+                palette.backgroundTint?.let { ColorStateList.valueOf(it) },
             )
         } catch (_: Throwable) {
             // Если лаунчер не умеет тонировку, остаётся базовый drawable.

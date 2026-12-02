@@ -37,6 +37,15 @@ class CapsuleService : Service() {
             return START_NOT_STICKY
         }
 
+        // Демо-режим тестовой кнопки: показываем Капсулу даже без урока.
+        if (intent?.action == ACTION_DEMO) {
+            val plan = CapsuleCoordinator.demoPlan(this)
+            CapsuleCoordinator.setRunning(this, true)
+            startForegroundCompat(buildNotification(plan))
+            CapsuleCoordinator.scheduleDemoStop(this, plan.targetMillis)
+            return START_NOT_STICKY
+        }
+
         if (!CapsuleCoordinator.isEnabled(this)) {
             stopSelf()
             return START_NOT_STICKY
@@ -83,6 +92,12 @@ class CapsuleService : Service() {
 
     private fun buildNotification(plan: CapsuleCoordinator.Plan): Notification {
         ensureChannel()
+        // Страховка от отрицательного Chronometer: если будильник опоздал,
+        // показываем 00:00, а не «-01:00».
+        val target = maxOf(
+            plan.targetMillis,
+            System.currentTimeMillis() + 1_000L,
+        )
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, CHANNEL_ID)
         } else {
@@ -106,7 +121,7 @@ class CapsuleService : Service() {
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setShowWhen(true)
             // База Chronometer — ближайший звонок, а не момент публикации.
-            .setWhen(plan.targetMillis)
+            .setWhen(target)
             .setUsesChronometer(true)
             .setContentIntent(contentIntent())
             .addExtras(promotionExtras())
@@ -187,6 +202,8 @@ class CapsuleService : Service() {
     companion object {
         const val ACTION_REFRESH =
             "com.schooldiary.school_diary.CAPSULE_REFRESH"
+        const val ACTION_DEMO =
+            "com.schooldiary.school_diary.CAPSULE_DEMO"
         const val ACTION_STOP =
             "com.schooldiary.school_diary.CAPSULE_STOP"
 

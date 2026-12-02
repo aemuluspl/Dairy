@@ -141,8 +141,7 @@ class _CapsuleSettingsScreenState extends State<CapsuleSettingsScreen> {
                   children: <Widget>[
                     Expanded(
                       child: FilledButton(
-                        onPressed:
-                            _busy || !state.capsuleEnabled ? null : _start,
+                        onPressed: _busy ? null : _start,
                         style: FilledButton.styleFrom(
                           backgroundColor: palette.accent,
                           foregroundColor: palette.onAccent,

@@ -18,8 +18,9 @@ import java.util.Calendar
  * разбора или построения строк превращается в безопасное «Нет данных»
  * вместо падения виджета.
  *
- * Прошедшие уроки в текущем дне отбрасываются: список всегда начинается
- * с активного или ближайшего следующего урока.
+ * Прошедшие уроки остаются в полном списке 4×2: их можно посмотреть,
+ * прокрутив виджет вверх. Компактная вёрстка по-прежнему начинается
+ * с текущего или ближайшего следующего урока.
  */
 object ScheduleWidgetData {
 
@@ -75,6 +76,10 @@ object ScheduleWidgetData {
         val dynamicColors: Boolean,
         val english: Boolean,
         val rows: List<Row>,
+        /** Строки для полного списка 4×2, включая прошедшие уроки. */
+        val fullRows: List<Row> = rows,
+        /** Индекс текущего/ближайшего урока в [fullRows] для скролла. */
+        val activeIndex: Int = 0,
         /** Стиль компактного виджета: `card` или `wheel`. */
         val compactStyle: String = STYLE_CARD,
         /** Полупрозрачный фон: обои мягко просвечивают сквозь виджет. */
@@ -274,8 +279,9 @@ object ScheduleWidgetData {
             )
         }
 
-        // Прошедшие уроки и перемены не попадают в список: первым всегда
-        // идёт текущий урок либо ближайший следующий.
+        // Компактная вёрстка начинается с текущего урока, а полный список
+        // 4×2 сохраняет прошедшие уроки выше: пользователь может прокрутить
+        // виджет вверх и посмотреть, что уже было.
         val rows = buildLessonRows(
             lessons,
             nowMinutes,
@@ -296,8 +302,19 @@ object ScheduleWidgetData {
                 translucent = payload.translucent,
             )
         }
-        // Предыдущий урок нужен только компактному стилю «Барабан»:
-        // в полный список прошедшие уроки по-прежнему не попадают.
+        val fullRows = buildLessonRows(
+            lessons,
+            nowMinutes,
+            payload.showRooms,
+            labels,
+            skipPast = false,
+        )
+        // Первая видимая строка полного списка — текущий урок или ближайший
+        // следующий; прошедшие остаются выше неё.
+        val activeIndex = fullRows.indexOfFirst {
+            it.style == RowStyle.CURRENT || it.style == RowStyle.NEXT
+        }.coerceAtLeast(0)
+        // Предыдущий урок нужен только компактному стилю «Барабан».
         val previousLesson = lessons
             .lastOrNull { it.end <= nowMinutes }
             ?.let { labels.lessonName(it.subject, it.room, payload.showRooms) }
@@ -309,6 +326,8 @@ object ScheduleWidgetData {
             dynamicColors = dynamicColors,
             english = payload.english,
             rows = rows,
+            fullRows = fullRows,
+            activeIndex = activeIndex,
             compactStyle = payload.compactStyle,
             translucent = payload.translucent,
             previous = previousLesson,
@@ -546,12 +565,16 @@ object ScheduleWidgetData {
                 else android.R.color.system_neutral1_700,
                 if (dark) DARK_MUTED else LIGHT_MUTED,
             )
-            val accent = systemColor(
+            val rawAccent = systemColor(
                 context,
                 if (dark) android.R.color.system_accent1_200
                 else android.R.color.system_accent1_600,
                 primary,
             )
+            // Material You на устройстве выглядит слишком ярко: снижаем
+            // насыщенность и слегка затемняем системный акцент, оставляя
+            // его в оттенках обоев.
+            val accent = calm(rawAccent)
             // Мягкая тонировка акцента: светлый текст в тёмной теме,
             // тёмный — в светлой.
             val onAccent = systemColor(
@@ -560,25 +583,26 @@ object ScheduleWidgetData {
                 else android.R.color.system_neutral1_900,
                 if (dark) DARK_TEXT else LIGHT_TEXT,
             )
-            val container = systemColor(
+            val rawContainer = systemColor(
                 context,
                 if (dark) android.R.color.system_neutral2_800
                 else android.R.color.system_neutral2_50,
                 if (dark) DARK_BACKGROUND else LIGHT_BACKGROUND,
+            )
+            val container = calm(
+                rawContainer,
+                saturationScale = 0.6f,
+                lightnessDelta = -0.04f,
             )
             return Palette(
                 primary = primary,
                 muted = muted,
                 onAccent = onAccent,
                 accent = accent,
-                background = when {
-                    // Полупрозрачность задаётся не альфой в drawable (её
-                    // теряет RemoteViews), а программной тонировкой
-                    // круглого фона: 0xB3 ≈ 70% непрозрачности.
-                    snapshot.translucent -> R.drawable.widget_background_tintable
-                    dark -> R.drawable.widget_background_dynamic_dark
-                    else -> R.drawable.widget_background_dynamic_light
-                },
+                // Единый круглый drawable под программную тонировку: так
+                // «Непрозрачный» и «Полупрозрачный» гарантированно
+                // отличаются, а старый тинт не остаётся от прошлого режима.
+                background = R.drawable.widget_background_tintable,
                 badgeBackground = if (dark) {
                     R.drawable.widget_badge_dynamic_dark
                 } else {
@@ -600,11 +624,10 @@ object ScheduleWidgetData {
                     R.drawable.widget_row_break_light
                 },
                 dark = dark,
-                backgroundTint = if (snapshot.translucent) {
-                    ColorUtils.setAlphaComponent(container, 0xB3)
-                } else {
-                    null
-                },
+                backgroundTint = ColorUtils.setAlphaComponent(
+                    container,
+                    if (snapshot.translucent) 0xB3 else 0xFF,
+                ),
                 // Сплошную заливку акцентом заменяем на ~18% (46/255):
                 // текст остаётся контрастным, а яркой остаётся только
                 // вертикальная полоска слева.
@@ -654,6 +677,23 @@ object ScheduleWidgetData {
     // ---------------------------------------------------------------------
     // Помощники
     // ---------------------------------------------------------------------
+
+    /**
+     * Приглушает системный цвет обоев: снижает насыщенность и слегка
+     * затемняет, чтобы Material You оставался в оттенках обоев, но не резал
+     * глаз. Используется для акцента и контейнера виджета.
+     */
+    private fun calm(
+        color: Int,
+        saturationScale: Float = 0.55f,
+        lightnessDelta: Float = -0.06f,
+    ): Int {
+        val hsl = FloatArray(3)
+        ColorUtils.colorToHSL(color, hsl)
+        hsl[1] = (hsl[1] * saturationScale).coerceIn(0f, 1f)
+        hsl[2] = (hsl[2] + lightnessDelta).coerceIn(0f, 1f)
+        return ColorUtils.HSLToColor(hsl)
+    }
 
     fun systemDark(context: Context): Boolean {
         val mode = context.resources.configuration.uiMode and

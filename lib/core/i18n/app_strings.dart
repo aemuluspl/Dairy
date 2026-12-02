@@ -431,8 +431,8 @@ class Strings {
       );
   String get capsuleManualTitle => _t('Проверка', 'Test');
   String get capsuleManualHint => _t(
-        'Запустить или остановить уведомление вручную',
-        'Start or stop the notification manually',
+        'Показать демо-Капсулу на 10 минут независимо от расписания',
+        'Show a 10-minute demo Capsule regardless of the schedule',
       );
   String get capsuleStart => _t('Запустить', 'Start');
   String get capsuleStop => _t('Остановить', 'Stop');
